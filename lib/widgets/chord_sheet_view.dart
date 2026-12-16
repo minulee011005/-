@@ -95,7 +95,7 @@ class ChordSheetView extends StatelessWidget {
   }
 }
 
-/// 'N.C.'(No Chord): 반주 없이 부르는 부분 표시.
+/// 'N.C.'(No Chord): 반주 없이 부르는 부분. 코드 자리를 빈칸으로 둬요.
 bool isNoChord(String chord) =>
     const {'N.C.', 'NC', 'N.C'}.contains(chord.trim().toUpperCase());
 
@@ -131,21 +131,27 @@ class _Segment extends StatelessWidget {
             child: chord == null
                 ? Text(' ', style: chordStyle)
                 : isNoChord(chord!)
-                // N.C. = 반주 없이 부르는 부분 (독백 등)
-                ? Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'N.C. 반주 없음',
-                      style: chordStyle.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: (chordStyle.fontSize ?? 15) * 0.8,
-                      ),
+                // N.C. = 반주 없는 부분: 코드와 운지표 자리만 비워 둬요
+                ? Visibility(
+                    visible: false,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('C', style: chordStyle),
+                        if (diagramWidth != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: ChordDiagram(
+                              chord: 'C',
+                              width: diagramWidth!,
+                              showName: false,
+                            ),
+                          ),
+                      ],
                     ),
                   )
                 : GestureDetector(
