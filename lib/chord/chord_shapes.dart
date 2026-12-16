@@ -70,6 +70,8 @@ class ChordShapes {
       'Em/D': [-1, -1, 0, 0, 0, 0],
       'F/G': [3, -1, 3, 2, 1, 1],
       'D/A': [-1, 0, 0, 2, 3, 2],
+      'G/D': [-1, -1, 0, 0, 0, 3],
+      'C/D': [-1, -1, 0, 0, 1, 0],
     }.entries)
       _key(e.key)!: ChordShape(e.value),
   };
