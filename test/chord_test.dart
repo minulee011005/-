@@ -1,0 +1,63 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:korean_chord_app/chord/chord_sheet_parser.dart';
+import 'package:korean_chord_app/chord/chord_transposer.dart';
+import 'package:korean_chord_app/utils/hangul_search.dart';
+
+void main() {
+  group('ChordTransposer', () {
+    test('기본 코드 옮기기', () {
+      expect(ChordTransposer.transposeChord('G', 2), 'A');
+      expect(ChordTransposer.transposeChord('B', 1), 'C');
+      expect(ChordTransposer.transposeChord('C', -1), 'B');
+      expect(ChordTransposer.transposeChord('Am7', 3), 'Cm7');
+      expect(ChordTransposer.transposeChord('F#m7b5', 1), 'Gm7b5');
+    });
+    test('플랫 표기', () {
+      expect(ChordTransposer.transposeChord('C', 1, useFlats: true), 'Db');
+      expect(ChordTransposer.transposeChord('Bb', 2), 'C');
+    });
+    test('분수 코드', () {
+      expect(ChordTransposer.transposeChord('C/E', 2), 'D/F#');
+    });
+    test('키 이름', () {
+      expect(ChordTransposer.transposeKey('C', 1), 'Db');
+      expect(ChordTransposer.transposeKey('G', 1), 'Ab');
+      expect(ChordTransposer.transposeKey('Am', 1), 'Bbm');
+      expect(ChordTransposer.transposeKey('Am', -2), 'Gm');
+      expect(ChordTransposer.transposeKey('G', -7), 'C');
+    });
+    test('코드가 아닌 글자는 그대로', () {
+      expect(ChordTransposer.transposeChord('N.C.', 2), 'N.C.');
+    });
+  });
+
+  group('ChordSheetParser', () {
+    test('한 줄 나누기', () {
+      expect(ChordSheetParser.parseLine('[G]아리랑 [C]아라리[G]요'), const [
+        ChordSegment('G', '아리랑 '),
+        ChordSegment('C', '아라리'),
+        ChordSegment('G', '요'),
+      ]);
+      expect(ChordSheetParser.parseLine('I [G]once'), const [
+        ChordSegment(null, 'I '),
+        ChordSegment('G', 'once'),
+      ]);
+    });
+    test('구간과 빈 줄', () {
+      final lines = ChordSheetParser.parse('# 1절\n[G]가\n\n끝');
+      expect(lines[0], isA<SectionLine>());
+      expect(lines[1], isA<LyricLine>());
+      expect(lines[2], isA<BlankLine>());
+    });
+  });
+
+  group('HangulSearch', () {
+    test('초성 검색', () {
+      expect(HangulSearch.matches('아리랑', 'ㅇㄹㄹ'), isTrue);
+      expect(HangulSearch.matches('도라지 타령', 'ㅌㄹ'), isTrue);
+      expect(HangulSearch.matches('도라지 타령', '라지타'), isTrue);
+      expect(HangulSearch.matches('아리랑', 'ㄷ'), isFalse);
+      expect(HangulSearch.matches('Amazing Grace', 'grace'), isTrue);
+    });
+  });
+}

@@ -1,0 +1,215 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../chord/chord_sheet_parser.dart';
+import '../chord/chord_transposer.dart';
+import '../models/song.dart';
+import '../widgets/chord_sheet_view.dart';
+
+/// 곡 하나의 코드 악보 화면.
+/// 키 바꾸기, 카포, 글자 크기, 자동 스크롤을 할 수 있어요.
+class SongDetailScreen extends StatefulWidget {
+  const SongDetailScreen({super.key, required this.song});
+
+  final Song song;
+
+  @override
+  State<SongDetailScreen> createState() => _SongDetailScreenState();
+}
+
+class _SongDetailScreenState extends State<SongDetailScreen> {
+  late final List<SheetLine> _lines = ChordSheetParser.parse(widget.song.sheet);
+  final _scrollController = ScrollController();
+
+  int _transpose = 0; // 원래 키에서 몇 반음 올렸는지 (-6 ~ +6)
+  int _capo = 0; // 카포 위치 (0 ~ 7)
+  double _fontSize = 18;
+  bool _autoScroll = false;
+  int _scrollSpeed = 2; // 1 ~ 5
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _changeTranspose(int delta) {
+    setState(() {
+      _transpose += delta;
+      if (_transpose > 6) _transpose -= 12;
+      if (_transpose < -5) _transpose += 12;
+    });
+  }
+
+  void _toggleAutoScroll() {
+    setState(() => _autoScroll = !_autoScroll);
+    _timer?.cancel();
+    if (!_autoScroll) return;
+    _timer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!_scrollController.hasClients) return;
+      final pos = _scrollController.position;
+      if (pos.pixels >= pos.maxScrollExtent) {
+        _timer?.cancel();
+        setState(() => _autoScroll = false);
+        return;
+      }
+      _scrollController.jumpTo(
+          (pos.pixels + _scrollSpeed * 0.4).clamp(0, pos.maxScrollExtent));
+    });
+  }
+
+  String _signed(int n) => n > 0 ? '+$n' : '$n';
+
+  @override
+  Widget build(BuildContext context) {
+    final song = widget.song;
+    final scheme = Theme.of(context).colorScheme;
+    final soundingKey = ChordTransposer.transposeKey(song.originalKey, _transpose);
+    final shapeShift = _transpose - _capo;
+    final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(song.title),
+        actions: [
+          IconButton(
+            tooltip: '글자 작게',
+            icon: const Icon(Icons.text_decrease),
+            onPressed: _fontSize > 12
+                ? () => setState(() => _fontSize -= 2)
+                : null,
+          ),
+          IconButton(
+            tooltip: '글자 크게',
+            icon: const Icon(Icons.text_increase),
+            onPressed: _fontSize < 32
+                ? () => setState(() => _fontSize += 2)
+                : null,
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(song.artist,
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+              _capo == 0
+                  ? '키 $soundingKey'
+                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.originalKey}, ${_signed(_transpose)})'}'
+                  : '키 $soundingKey · 카포 $_capo → $shapeKey 코드 모양으로 연주',
+              style: TextStyle(
+                  color: scheme.primary, fontWeight: FontWeight.bold),
+            ),
+            if (song.note != null) ...[
+              const SizedBox(height: 4),
+              Text(song.note!,
+                  style:
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+            ],
+            const SizedBox(height: 16),
+            ChordSheetView(
+              lines: _lines,
+              semitones: shapeShift,
+              useFlats: ChordTransposer.usesFlats(shapeKey),
+              fontSize: _fontSize,
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer,
+            border: Border(top: BorderSide(color: scheme.outlineVariant)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              _Stepper(
+                label: '키',
+                value: _transpose == 0 ? '원키' : _signed(_transpose),
+                onMinus: () => _changeTranspose(-1),
+                onPlus: () => _changeTranspose(1),
+              ),
+              _Stepper(
+                label: '카포',
+                value: '$_capo',
+                onMinus: _capo > 0 ? () => setState(() => _capo--) : null,
+                onPlus: _capo < 7 ? () => setState(() => _capo++) : null,
+              ),
+              _Stepper(
+                label: '속도',
+                value: '$_scrollSpeed',
+                onMinus: _scrollSpeed > 1
+                    ? () => setState(() => _scrollSpeed--)
+                    : null,
+                onPlus: _scrollSpeed < 5
+                    ? () => setState(() => _scrollSpeed++)
+                    : null,
+              ),
+              FilledButton.icon(
+                onPressed: _toggleAutoScroll,
+                icon: Icon(_autoScroll ? Icons.pause : Icons.play_arrow),
+                label: Text(_autoScroll ? '멈춤' : '자동 스크롤'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper({
+    required this.label,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13)),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: '$label 내리기',
+          icon: const Icon(Icons.remove_circle_outline),
+          onPressed: onMinus,
+        ),
+        SizedBox(
+          width: 34,
+          child: Text(value,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: '$label 올리기',
+          icon: const Icon(Icons.add_circle_outline),
+          onPressed: onPlus,
+        ),
+      ],
+    );
+  }
+}
