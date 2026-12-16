@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/song_repository.dart';
-import 'screens/song_list_screen.dart';
+import 'screens/splash_screen.dart';
+import 'theme/brand.dart';
 
 void main() {
   runApp(const ChordApp());
@@ -17,12 +18,8 @@ class ChordApp extends StatelessWidget {
     return MaterialApp(
       title: '여주린노',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE0703A)),
-        fontFamily: 'Pretendard',
-        useMaterial3: true,
-      ),
-      home: SongListScreen(repository: repository),
+      theme: Brand.theme(),
+      home: SplashScreen(repository: repository),
     );
   }
 }

@@ -7,6 +7,7 @@ void main() {
   testWidgets('곡 목록이 보이고, 누르면 악보가 열리고, 키를 올릴 수 있다',
       (tester) async {
     await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(seconds: 2)); // 첫 로딩 화면 지나가기
     await tester.pumpAndSettle();
 
     expect(find.text('아리랑'), findsOneWidget);
@@ -26,5 +27,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('키 Db (원키 C, +1)'), findsOneWidget);
     expect(find.text('Db'), findsWidgets);
+  });
+
+  testWidgets('앱을 켜면 로고와 슬로건이 먼저 보인다', (tester) async {
+    await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('여주린노'), findsOneWidget);
+    expect(find.textContaining('섯 개의', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

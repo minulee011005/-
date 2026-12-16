@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/song_repository.dart';
 import '../models/song.dart';
+import '../theme/brand.dart';
 import '../utils/hangul_search.dart';
 import 'song_detail_screen.dart';
 
@@ -40,35 +41,20 @@ class _SongListScreenState extends State<SongListScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 68,
-        title: Column(
+        toolbarHeight: 72,
+        titleSpacing: 12,
+        title: Row(children: [
+          const BrandLogo(width: 58),
+          const SizedBox(width: 12),
+          Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('여주린노',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            // 여·줄·인·노 글자만 색을 입혀서 이름의 뜻이 보이게
-            Text.rich(
-              TextSpan(
-                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-                children: [
-                  for (final (text, key) in const [
-                    ('여', true), ('섯 개의 ', false), ('줄', true), ('로 ', false),
-                    ('인', true), ('생을 ', false), ('노', true), ('래하다', false),
-                  ])
-                    TextSpan(
-                      text: text,
-                      style: key
-                          ? TextStyle(
-                              color: scheme.primary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14)
-                          : null,
-                    ),
-                ],
-              ),
-            ),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
+            const Slogan(),
           ],
-        ),
+        )),
+        ]),
       ),
       body: Column(
         children: [
@@ -90,6 +76,8 @@ class _SongListScreenState extends State<SongListScreen> {
                   ),
               ],
               elevation: const WidgetStatePropertyAll(0),
+              backgroundColor:
+                  const WidgetStatePropertyAll(Color(0xFFFBEBDD)),
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
@@ -98,14 +86,21 @@ class _SongListScreenState extends State<SongListScreen> {
               future: _songsFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const Center(child: BrandLogo(width: 120));
                 }
                 if (snapshot.hasError) {
                   return Center(child: Text('곡을 불러오지 못했어요.\n${snapshot.error}'));
                 }
                 final songs = _filter(snapshot.data ?? const []);
                 if (songs.isEmpty) {
-                  return const Center(child: Text('검색 결과가 없어요.'));
+                  return Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Opacity(opacity: 0.35, child: BrandLogo(width: 140)),
+                      const SizedBox(height: 16),
+                      Text('검색 결과가 없어요.',
+                          style: TextStyle(color: scheme.onSurfaceVariant)),
+                    ]),
+                  );
                 }
                 return ListView.separated(
                   itemCount: songs.length,
@@ -114,6 +109,7 @@ class _SongListScreenState extends State<SongListScreen> {
                   itemBuilder: (context, i) {
                     final song = songs[i];
                     return ListTile(
+                      leading: const SoundholeBadge(),
                       title: Text(song.title,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 17)),
