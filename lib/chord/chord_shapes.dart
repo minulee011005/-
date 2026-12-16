@@ -75,6 +75,8 @@ class ChordShapes {
       'F#7b5': [2, -1, 2, 3, 1, -1],
       // 6번 줄 개방 + 높은 자리 운지 (E G B C#)
       'Em6': [0, 4, 5, 4, 5, 0],
+      // TOMBOY에서 쓰는 이름 (엄밀히는 C#m7-5/E = Em6와 같은 소리)
+      'C#m7/E': [0, 4, 5, 4, 5, 0],
       'C/D': [-1, -1, 0, 0, 1, 0],
     }.entries)
       _key(e.key)!: ChordShape(e.value),
