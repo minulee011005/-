@@ -17,7 +17,7 @@ class ChordDiagram extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shape = ChordShapes.lookup(chord);
-    final height = width * 1.25;
+    final height = width * 0.8;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -61,6 +61,8 @@ class _DiagramPainter extends CustomPainter {
 
   static const _fretCount = 4;
 
+  /// 가로 방향: 왼쪽이 너트(헤드 쪽), 오른쪽으로 갈수록 높은 프렛.
+  /// 위에서부터 1번줄(가장 얇은 줄) → 6번줄(가장 굵은 줄), 타브 악보와 같은 순서예요.
   @override
   void paint(Canvas canvas, Size size) {
     final pressed = shape.frets.where((f) => f > 0);
@@ -68,35 +70,42 @@ class _DiagramPainter extends CustomPainter {
     final minFret = pressed.isEmpty ? 1 : pressed.reduce((a, b) => a < b ? a : b);
     final startFret = maxFret <= _fretCount ? 1 : minFret;
 
-    final left = size.width * 0.2;
-    final right = size.width * 0.94;
-    final top = size.height * 0.16;
-    final bottom = size.height * 0.98;
-    final stringGap = (right - left) / 5;
-    final fretGap = (bottom - top) / _fretCount;
+    final left = size.width * 0.14;
+    final right = size.width * 0.98;
+    final top = size.height * 0.06;
+    final bottom = size.height * (startFret > 1 ? 0.8 : 0.94);
+    final fretGap = (right - left) / _fretCount;
+    final stringGap = (bottom - top) / 5;
     final line = Paint()
       ..color = ink.withValues(alpha: 0.7)
       ..strokeWidth = 1;
 
-    // 프렛(가로줄)
+    // 프렛(세로줄). 첫 줄이 너트면 굵게.
     for (var i = 0; i <= _fretCount; i++) {
-      final y = top + fretGap * i;
-      canvas.drawLine(Offset(left, y), Offset(right, y),
-          i == 0 && startFret == 1 ? (Paint()..color = ink..strokeWidth = 3.5) : line);
+      final x = left + fretGap * i;
+      canvas.drawLine(
+          Offset(x, top),
+          Offset(x, bottom),
+          i == 0 && startFret == 1
+              ? (Paint()
+                ..color = ink
+                ..strokeWidth = 3.5)
+              : line);
     }
-    // 줄(세로줄)
+    // 줄(가로줄). 위가 1번줄.
+    double yOf(int stringIndex) => top + stringGap * (5 - stringIndex);
     for (var s = 0; s < 6; s++) {
-      final x = left + stringGap * s;
-      canvas.drawLine(Offset(x, top), Offset(x, bottom), line);
+      canvas.drawLine(Offset(left, yOf(s)), Offset(right, yOf(s)), line);
     }
-    // 시작 프렛 번호
+    // 시작 프렛 번호 (아래쪽)
     if (startFret > 1) {
-      _text(canvas, '${startFret}fr', Offset(left * 0.45, top + fretGap / 2),
-          size.width * 0.13, ink);
+      _text(canvas, '${startFret}fr',
+          Offset(left + fretGap / 2, bottom + (size.height - bottom) / 2),
+          size.height * 0.16, ink);
     }
 
     final dotPaint = Paint()..color = dot;
-    final r = stringGap * 0.38;
+    final r = stringGap * 0.4;
 
     // 바레
     final barre = shape.barre;
@@ -106,10 +115,10 @@ class _DiagramPainter extends CustomPainter {
           if (shape.frets[s] == barre) s
       ];
       if (strings.length >= 2) {
-        final y = top + fretGap * (barre - startFret + 0.5);
+        final x = left + fretGap * (barre - startFret + 0.5);
         canvas.drawRRect(
-          RRect.fromLTRBR(left + stringGap * strings.first - r, y - r,
-              left + stringGap * strings.last + r, y + r, Radius.circular(r)),
+          RRect.fromLTRBR(x - r, yOf(strings.last) - r, x + r,
+              yOf(strings.first) + r, Radius.circular(r)),
           dotPaint,
         );
       }
@@ -117,19 +126,19 @@ class _DiagramPainter extends CustomPainter {
 
     for (var s = 0; s < 6; s++) {
       final f = shape.frets[s];
-      final x = left + stringGap * s;
+      final y = yOf(s);
       if (f < 0) {
-        _text(canvas, '×', Offset(x, top * 0.45), size.width * 0.15, ink);
+        _text(canvas, '×', Offset(left * 0.45, y), stringGap * 1.1, ink);
       } else if (f == 0) {
         canvas.drawCircle(
-            Offset(x, top * 0.5),
+            Offset(left * 0.45, y),
             r * 0.75,
             Paint()
               ..color = ink
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.2);
       } else {
-        final y = top + fretGap * (f - startFret + 0.5);
+        final x = left + fretGap * (f - startFret + 0.5);
         canvas.drawCircle(Offset(x, y), r, dotPaint);
       }
     }
@@ -158,9 +167,10 @@ void showChordDiagramSheet(BuildContext context, String chord) {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ChordDiagram(chord: chord, width: 130),
+          ChordDiagram(chord: chord, width: 170),
           const SizedBox(height: 12),
-          const Text('● 누르는 곳   ○ 그냥 치는 줄   × 치지 않는 줄',
+          const Text('왼쪽이 헤드(너트) 쪽, 위가 1번줄(가는 줄)이에요\n● 누르는 곳   ○ 그냥 치는 줄   × 치지 않는 줄',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13)),
         ],
       ),

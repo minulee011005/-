@@ -72,7 +72,7 @@ class ChordSheetView extends StatelessWidget {
                                 useFlats: useFlats),
                         lyric: seg.lyric,
                         chordStyle: chordStyle,
-                        diagramWidth: inlineDiagrams ? fontSize * 2.6 : null,
+                        diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
                         lyricStyle: lyricStyle,
                         hasAnyChord: segments.any((s) => s.chord != null),
                         hasAnyLyric:
