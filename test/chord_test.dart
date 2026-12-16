@@ -67,7 +67,7 @@ void main() {
       expect(ChordShapes.lookup('G')!.frets, [3, 2, 0, 0, 0, 3]);
       expect(ChordShapes.lookup('Am')!.frets, [-1, 0, 2, 2, 1, 0]);
       expect(ChordShapes.lookup('C/E')!.frets, [0, 3, 2, 0, 1, 0]);
-      expect(ChordShapes.lookup('C/D')!.frets, [-1, 3, 2, 0, 1, 0]);
+      expect(ChordShapes.lookup('C/D')!.frets, [-1, -1, 0, 0, 1, 0]);
     });
     test('바레 코드', () {
       final f = ChordShapes.lookup('F')!;
