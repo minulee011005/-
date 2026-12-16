@@ -146,8 +146,8 @@ class ChordShapes {
     final s = _split(chord);
     if (s == null) return null;
     final (root, quality) = s;
-    // 'G(하이)' 처럼 적으면 개방 코드 대신 바레(하이) 코드로 보여줘요.
-    final high = chord.contains('하이');
+    // 'G(High)' 처럼 적으면 개방 코드 대신 바레(하이) 코드로 보여줘요.
+    final high = chord.toLowerCase().contains('high') || chord.contains('하이');
     if (!high) {
       final slash = _open[_key(chord)];
       if (slash != null) return slash;
