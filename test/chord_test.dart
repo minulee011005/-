@@ -93,4 +93,9 @@ void main() {
       expect(ChordShapes.lookup('N.C.'), isNull);
     });
   });
+
+  test('마이너 메이저 세븐(mM7) 운지', () {
+    expect(ChordShapes.lookup('DmM7')!.frets, [-1, -1, 0, 2, 2, 1]);
+    expect(ChordShapes.lookup('BmM7')!.frets, [-1, 2, 4, 3, 3, 2]);
+  });
 }
