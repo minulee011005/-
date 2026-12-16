@@ -66,7 +66,8 @@ void main() {
     test('개방 코드', () {
       expect(ChordShapes.lookup('G')!.frets, [3, 2, 0, 0, 0, 3]);
       expect(ChordShapes.lookup('Am')!.frets, [-1, 0, 2, 2, 1, 0]);
-      expect(ChordShapes.lookup('C/E')!.frets, [-1, 3, 2, 0, 1, 0]);
+      expect(ChordShapes.lookup('C/E')!.frets, [0, 3, 2, 0, 1, 0]);
+      expect(ChordShapes.lookup('C/D')!.frets, [-1, 3, 2, 0, 1, 0]);
     });
     test('바레 코드', () {
       final f = ChordShapes.lookup('F')!;
@@ -75,6 +76,15 @@ void main() {
       expect(ChordShapes.lookup('Bm')!.frets, [-1, 2, 4, 4, 3, 2]);
       expect(ChordShapes.lookup('Bbm7')!.frets, [-1, 1, 3, 1, 2, 1]);
       expect(ChordShapes.lookup('F#m')!.frets, [2, 4, 4, 2, 2, 2]);
+    });
+    test('이번에 추가한 코드', () {
+      expect(ChordShapes.lookup('BbM7')!.frets, [-1, 1, 3, 2, 3, 1]);
+      expect(ChordShapes.lookup('Gsus4')!.frets, [3, 3, 0, 0, 1, 3]);
+      expect(ChordShapes.lookup('F2')!.frets, [-1, -1, 3, 0, 1, 1]);
+      expect(ChordShapes.lookup('D/F#')!.frets, [2, -1, 0, 2, 3, 2]);
+      expect(ChordShapes.lookup('Am7/G')!.frets, [3, 0, 2, 0, 1, 0]);
+      expect(ChordShapes.lookup('F(Dm7)')!.frets, [1, 3, 3, 2, 1, 1]);
+      expect(ChordTransposer.transposeChord('F(Dm7)', 2), 'G(Em7)');
     });
     test('모르는 코드', () {
       expect(ChordShapes.lookup('N.C.'), isNull);

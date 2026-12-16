@@ -4,10 +4,14 @@ import '../chord/chord_shapes.dart';
 
 /// 기타 코드 운지 그림 (세로 6줄, 가로 프렛).
 class ChordDiagram extends StatelessWidget {
-  const ChordDiagram({super.key, required this.chord, this.width = 64});
+  const ChordDiagram(
+      {super.key, required this.chord, this.width = 64, this.showName = true});
 
   final String chord;
   final double width;
+
+  /// 그림 위에 코드 이름을 쓸지.
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
@@ -17,12 +21,14 @@ class ChordDiagram extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(chord,
-            style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: width * 0.22,
-                color: scheme.primary)),
-        SizedBox(height: width * 0.04),
+        if (showName) ...[
+          Text(chord,
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: width * 0.22,
+                  color: scheme.primary)),
+          SizedBox(height: width * 0.04),
+        ],
         SizedBox(
           width: width,
           height: height,

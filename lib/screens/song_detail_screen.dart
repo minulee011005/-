@@ -24,9 +24,9 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   final _scrollController = ScrollController();
 
   int _transpose = 0; // 원래 키에서 몇 반음 올렸는지 (-6 ~ +6)
-  int _capo = 0; // 카포 위치 (0 ~ 7)
+  late int _capo = widget.song.capo; // 카포 위치 (0 ~ 7)
   double _fontSize = 18;
-  bool _showDiagrams = true;
+  _DiagramMode _diagramMode = _DiagramMode.inline;
   bool _autoScroll = false;
   int _scrollSpeed = 2; // 1 ~ 5
   Timer? _timer;
@@ -79,20 +79,24 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   Widget build(BuildContext context) {
     final song = widget.song;
     final scheme = Theme.of(context).colorScheme;
-    final soundingKey = ChordTransposer.transposeKey(song.originalKey, _transpose);
-    final shapeShift = _transpose - _capo;
+    final soundingKey =
+        ChordTransposer.transposeKey(song.originalKey, song.capo + _transpose);
+    final shapeShift = song.capo + _transpose - _capo;
     final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(song.title),
         actions: [
-          IconButton(
-            tooltip: _showDiagrams ? '운지표 숨기기' : '운지표 보기',
-            isSelected: _showDiagrams,
-            icon: const Icon(Icons.grid_on_outlined),
-            selectedIcon: const Icon(Icons.grid_on),
-            onPressed: () => setState(() => _showDiagrams = !_showDiagrams),
+          PopupMenuButton<_DiagramMode>(
+            tooltip: '운지표 보기 방식',
+            icon: const Icon(Icons.grid_on),
+            initialValue: _diagramMode,
+            onSelected: (m) => setState(() => _diagramMode = m),
+            itemBuilder: (_) => [
+              for (final m in _DiagramMode.values)
+                PopupMenuItem(value: m, child: Text(m.label)),
+            ],
           ),
           IconButton(
             tooltip: '글자 작게',
@@ -122,8 +126,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             Text(
               _capo == 0
                   ? '키 $soundingKey'
-                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.originalKey}, ${_signed(_transpose)})'}'
-                  : '키 $soundingKey · 카포 $_capo → $shapeKey 코드 모양으로 연주',
+                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
+                  : '키 $soundingKey'
+                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
+                      ' · 카포 $_capo → $shapeKey 코드 모양으로 연주',
               style: TextStyle(
                   color: scheme.primary, fontWeight: FontWeight.bold),
             ),
@@ -133,7 +139,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
             ],
-            if (_showDiagrams) ...[
+            if (_diagramMode == _DiagramMode.top) ...[
               const SizedBox(height: 12),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -165,6 +171,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               semitones: shapeShift,
               useFlats: ChordTransposer.usesFlats(shapeKey),
               fontSize: _fontSize,
+              inlineDiagrams: _diagramMode == _DiagramMode.inline,
             ),
           ],
         ),
@@ -257,4 +264,14 @@ class _Stepper extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 운지표를 어디에 보여줄지.
+enum _DiagramMode {
+  top('맨 위에 모아 보기'),
+  inline('모든 코드 아래에 보기'),
+  hidden('운지표 숨기기');
+
+  const _DiagramMode(this.label);
+  final String label;
 }

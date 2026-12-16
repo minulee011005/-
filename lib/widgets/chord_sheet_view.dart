@@ -12,6 +12,7 @@ class ChordSheetView extends StatelessWidget {
     required this.semitones,
     required this.useFlats,
     this.fontSize = 18,
+    this.inlineDiagrams = false,
   });
 
   final List<SheetLine> lines;
@@ -20,6 +21,9 @@ class ChordSheetView extends StatelessWidget {
   final int semitones;
   final bool useFlats;
   final double fontSize;
+
+  /// 모든 코드 아래에 작은 운지표를 넣을지.
+  final bool inlineDiagrams;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +72,7 @@ class ChordSheetView extends StatelessWidget {
                                 useFlats: useFlats),
                         lyric: seg.lyric,
                         chordStyle: chordStyle,
+                        diagramWidth: inlineDiagrams ? fontSize * 2.6 : null,
                         lyricStyle: lyricStyle,
                         hasAnyChord: segments.any((s) => s.chord != null),
                         hasAnyLyric:
@@ -87,6 +92,7 @@ class _Segment extends StatelessWidget {
     required this.chord,
     required this.lyric,
     required this.chordStyle,
+    required this.diagramWidth,
     required this.lyricStyle,
     required this.hasAnyChord,
     required this.hasAnyLyric,
@@ -97,6 +103,7 @@ class _Segment extends StatelessWidget {
   final TextStyle chordStyle;
   final TextStyle lyricStyle;
   final bool hasAnyChord;
+  final double? diagramWidth;
   final bool hasAnyLyric;
 
   @override
@@ -116,7 +123,21 @@ class _Segment extends StatelessWidget {
                     onTap: () => showChordDiagramSheet(context, chord!),
                     child: MouseRegion(
                       cursor: SystemMouseCursors.click,
-                      child: Text(chord!, style: chordStyle),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(chord!, style: chordStyle),
+                          if (diagramWidth != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: ChordDiagram(
+                                  chord: chord!,
+                                  width: diagramWidth!,
+                                  showName: false),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
           ),

@@ -47,6 +47,13 @@ class ChordTransposer {
   static String transposeChord(String chord, int semitones,
       {bool useFlats = false}) {
     if (semitones % 12 == 0) return chord;
+    // 'F(Dm7)' 처럼 괄호 안에 다른 코드가 있으면 둘 다 옮겨요.
+    final paren = RegExp(r'^(.+)\((.+)\)$').firstMatch(chord);
+    if (paren != null) {
+      final outer = transposeChord(paren.group(1)!, semitones, useFlats: useFlats);
+      final inner = transposeChord(paren.group(2)!, semitones, useFlats: useFlats);
+      return '$outer($inner)';
+    }
     final slash = chord.indexOf('/');
     if (slash > 0) {
       final main = transposeChord(chord.substring(0, slash), semitones,

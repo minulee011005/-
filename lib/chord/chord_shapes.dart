@@ -46,6 +46,25 @@ class ChordShapes {
       'Asus2': [-1, 0, 2, 2, 0, 0],
       'Dsus2': [-1, -1, 0, 2, 3, 0],
       'Cadd9': [-1, 3, 2, 0, 3, 0],
+      'Gsus4': [3, 3, 0, 0, 1, 3],
+      'Csus4': [-1, 3, 3, 0, 1, 1],
+      'Fsus2': [-1, -1, 3, 0, 1, 1],
+      'Csus2': [-1, 3, 0, 0, 1, 0],
+      'Gsus2': [3, 0, 0, 2, 3, 3],
+      'Bm7': [-1, 2, 0, 2, 0, 2],
+      // 분수 코드 (베이스 음이 다른 코드)
+      'C/B': [-1, 2, 2, 0, 1, 0],
+      'C/E': [0, 3, 2, 0, 1, 0],
+      'C/G': [3, 3, 2, 0, 1, 0],
+      'G/B': [-1, 2, 0, 0, 0, 3],
+      'G/F#': [2, 2, 0, 0, 0, 3],
+      'D/F#': [2, -1, 0, 2, 3, 2],
+      'Am/G': [3, 0, 2, 2, 1, 0],
+      'Am7/G': [3, 0, 2, 0, 1, 0],
+      'Am/C': [-1, 3, 2, 2, 1, 0],
+      'Em/D': [-1, -1, 0, 0, 0, 0],
+      'F/G': [3, -1, 3, 2, 1, 1],
+      'D/A': [-1, 0, 0, 2, 3, 2],
     }.entries)
       _key(e.key)!: ChordShape(e.value),
   };
@@ -73,7 +92,7 @@ class ChordShapes {
 
   /// 'C#m7' → (1, 'm7'). 모르는 코드면 null.
   static (int, String)? _split(String chord) {
-    final main = chord.split('/').first.trim();
+    final main = _plain(chord).split('/').first.trim();
     final m = _chordPattern.firstMatch(main);
     if (m == null) return null;
     final root = ChordTransposer.noteIndex(m.group(1)!);
@@ -84,14 +103,26 @@ class ChordShapes {
       'min' => 'm',
       'min7' => 'm7',
       'sus' => 'sus4',
+      '2' => 'sus2',
       _ => quality,
     };
     return (root, quality);
   }
 
+  /// 'F(Dm7)' → 'F' (괄호 안은 대신 쳐도 되는 코드라서 운지는 앞쪽 코드로 보여줘요).
+  static String _plain(String chord) => chord.split('(').first.trim();
+
+  /// 분수 코드면 베이스 음 번호, 아니면 null.
+  static int? _bass(String chord) {
+    final parts = _plain(chord).split('/');
+    return parts.length == 2 ? ChordTransposer.noteIndex(parts[1].trim()) : null;
+  }
+
   static String? _key(String chord) {
     final s = _split(chord);
-    return s == null ? null : '${s.$1}:${s.$2}';
+    if (s == null) return null;
+    final bass = _bass(chord);
+    return '${s.$1}:${s.$2}${bass == null ? '' : '/$bass'}';
   }
 
   /// 코드 이름으로 운지를 찾아요. 모르는 코드면 null.
@@ -99,6 +130,8 @@ class ChordShapes {
     final s = _split(chord);
     if (s == null) return null;
     final (root, quality) = s;
+    final slash = _open[_key(chord)];
+    if (slash != null) return slash;
     final open = _open['$root:$quality'];
     if (open != null) return open;
 

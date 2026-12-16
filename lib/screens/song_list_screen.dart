@@ -98,7 +98,10 @@ class _SongListScreenState extends State<SongListScreen> {
                           color: scheme.primaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text('Key ${song.originalKey}',
+                        child: Text(
+                            song.capo == 0
+                                ? 'Key ${song.soundingKey}'
+                                : 'Key ${song.soundingKey} · 카포 ${song.capo}',
                             style: TextStyle(
                                 color: scheme.onPrimaryContainer,
                                 fontWeight: FontWeight.bold)),
