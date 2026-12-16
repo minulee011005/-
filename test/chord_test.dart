@@ -122,4 +122,9 @@ void main() {
     expect(s.frets, [3, 5, 5, 4, 3, 3]);
     expect(s.barre, 3);
   });
+
+  test('C#m7-5/E는 Em6와 같은 045450 운지', () {
+    expect(ChordShapes.lookup('C#m7-5/E')!.frets, [0, 4, 5, 4, 5, 0]);
+    expect(ChordShapes.lookup('Em6')!.frets, [0, 4, 5, 4, 5, 0]);
+  });
 }
