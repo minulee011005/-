@@ -80,7 +80,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     final song = widget.song;
     final scheme = Theme.of(context).colorScheme;
     final soundingKey =
-        ChordTransposer.transposeKey(song.originalKey, song.capo + _transpose);
+        ChordTransposer.transposeKey(
+            song.originalKey, song.capo + song.tuning + _transpose);
     final shapeShift = song.capo + _transpose - _capo;
     final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
 
