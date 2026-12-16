@@ -179,30 +179,29 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       bottomNavigationBar: SafeArea(
         child: Container(
           decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
+            color: scheme.surface,
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Wrap(
-            alignment: WrapAlignment.spaceEvenly,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              _Stepper(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+          child: LayoutBuilder(builder: (context, box) {
+            final controls = [
+              _ControlCard(
+                icon: Icons.music_note,
                 label: '키',
                 value: _transpose == 0 ? '원키' : _signed(_transpose),
                 onMinus: () => _changeTranspose(-1),
                 onPlus: () => _changeTranspose(1),
               ),
-              _Stepper(
+              _ControlCard(
+                icon: Icons.linear_scale,
                 label: '카포',
-                value: '$_capo',
+                value: _capo == 0 ? '없음' : '$_capo',
                 onMinus: _capo > 0 ? () => setState(() => _capo--) : null,
                 onPlus: _capo < 7 ? () => setState(() => _capo++) : null,
               ),
-              _Stepper(
-                label: '속도',
+              _ControlCard(
+                icon: Icons.speed,
+                label: '스크롤 속도',
                 value: '$_scrollSpeed',
                 onMinus: _scrollSpeed > 1
                     ? () => setState(() => _scrollSpeed--)
@@ -211,27 +210,58 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                     ? () => setState(() => _scrollSpeed++)
                     : null,
               ),
-              FilledButton.icon(
+            ];
+            final play = SizedBox(
+              height: 52,
+              child: FilledButton.icon(
                 onPressed: _toggleAutoScroll,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  textStyle: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
+                ),
                 icon: Icon(_autoScroll ? Icons.pause : Icons.play_arrow),
-                label: Text(_autoScroll ? '멈춤' : '자동 스크롤'),
+                label: Text(_autoScroll ? '자동 스크롤 멈춤' : '자동 스크롤 시작'),
               ),
-            ],
-          ),
+            );
+            final row = Row(children: [
+              for (final c in controls) ...[
+                Expanded(child: c),
+                if (c != controls.last) const SizedBox(width: 8),
+              ],
+            ]);
+            // 넓은 화면은 한 줄, 휴대폰은 두 줄
+            if (box.maxWidth >= 720) {
+              return Row(children: [
+                Expanded(flex: 3, child: row),
+                const SizedBox(width: 8),
+                Expanded(child: play),
+              ]);
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [row, const SizedBox(height: 8), play],
+            );
+          }),
         ),
       ),
     );
   }
 }
 
-class _Stepper extends StatelessWidget {
-  const _Stepper({
+/// 이름표 + [ - 값 + ] 버튼이 한 상자에 들어 있는 조절 버튼.
+class _ControlCard extends StatelessWidget {
+  const _ControlCard({
+    required this.icon,
     required this.label,
     required this.value,
     required this.onMinus,
     required this.onPlus,
   });
 
+  final IconData icon;
   final String label;
   final String value;
   final VoidCallback? onMinus;
@@ -239,29 +269,78 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 13)),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: '$label 내리기',
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: onMinus,
-        ),
-        SizedBox(
-          width: 34,
-          child: Text(value,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.bold)),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: '$label 올리기',
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: onPlus,
-        ),
-      ],
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: scheme.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onPrimaryContainer)),
+              ),
+            ],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _RoundButton(
+                  icon: Icons.remove, tooltip: '$label 내리기', onTap: onMinus),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(value,
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface)),
+                ),
+              ),
+              _RoundButton(
+                  icon: Icons.add, tooltip: '$label 올리기', onTap: onPlus),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton(
+      {required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.primary,
+        disabledBackgroundColor: scheme.surface.withValues(alpha: 0.5),
+        minimumSize: const Size(40, 40),
+        padding: EdgeInsets.zero,
+      ),
+      icon: Icon(icon, size: 22),
     );
   }
 }
