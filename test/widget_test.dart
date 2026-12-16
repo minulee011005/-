@@ -52,4 +52,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('자동 스크롤 시작'), findsOneWidget);
   });
+
+  testWidgets('운지표 버튼으로 숨겼다가 다시 보일 수 있다', (tester) async {
+    await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('도라지 타령'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('운지표 숨기기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('운지표 보이기'), findsOneWidget);
+    await tester.tap(find.byTooltip('운지표 보이기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('운지표 숨기기'), findsOneWidget);
+  });
 }

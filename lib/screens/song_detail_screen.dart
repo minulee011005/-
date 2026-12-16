@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
 import '../models/song.dart';
-import '../widgets/chord_diagram.dart';
 import '../widgets/chord_sheet_view.dart';
 
 /// 곡 하나의 코드 악보 화면.
@@ -26,7 +25,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   int _transpose = 0; // 원래 키에서 몇 반음 올렸는지 (-6 ~ +6)
   late int _capo = widget.song.capo; // 카포 위치 (0 ~ 7)
   double _fontSize = 18;
-  _DiagramMode _diagramMode = _DiagramMode.inline;
+  bool _showDiagrams = true;
   bool _autoScroll = false;
   int _scrollSpeed = 2; // 1 ~ 5
   Timer? _timer;
@@ -64,16 +63,6 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     });
   }
 
-  /// 이 곡에 나오는 코드들 (나온 순서대로, 중복 없이).
-  late final List<String> _usedChords = [
-    ...{
-      for (final line in _lines)
-        if (line is LyricLine)
-          for (final seg in line.segments)
-            if (seg.chord != null && seg.chord!.isNotEmpty) seg.chord!,
-    },
-  ];
-
   String _signed(int n) => n > 0 ? '+$n' : '$n';
 
   @override
@@ -91,15 +80,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       appBar: AppBar(
         title: Text(song.title),
         actions: [
-          PopupMenuButton<_DiagramMode>(
-            tooltip: '운지표 보기 방식',
-            icon: const Icon(Icons.grid_on),
-            initialValue: _diagramMode,
-            onSelected: (m) => setState(() => _diagramMode = m),
-            itemBuilder: (_) => [
-              for (final m in _DiagramMode.values)
-                PopupMenuItem(value: m, child: Text(m.label)),
-            ],
+          IconButton(
+            tooltip: _showDiagrams ? '운지표 숨기기' : '운지표 보이기',
+            icon: Icon(_showDiagrams ? Icons.grid_on : Icons.grid_off),
+            onPressed: () => setState(() => _showDiagrams = !_showDiagrams),
           ),
           IconButton(
             tooltip: '글자 작게',
@@ -154,49 +138,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   ),
                 ),
               ],
-              if (_diagramMode == _DiagramMode.top) ...[
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final chord
-                          in _usedChords
-                              .map(
-                                (c) => ChordTransposer.transposeChord(
-                                  c,
-                                  shapeShift,
-                                  useFlats: ChordTransposer.usesFlats(shapeKey),
-                                ),
-                              )
-                              .toSet())
-                        Padding(
-                          padding: const EdgeInsets.only(right: 14),
-                          child: GestureDetector(
-                            onTap: () => showChordDiagramSheet(context, chord),
-                            child: ChordDiagram(chord: chord),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '코드를 누르면 크게 볼 수 있어요',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
               ChordSheetView(
                 lines: _lines,
                 semitones: shapeShift,
                 useFlats: ChordTransposer.usesFlats(shapeKey),
                 fontSize: _fontSize,
-                inlineDiagrams: _diagramMode == _DiagramMode.inline,
+                inlineDiagrams: _showDiagrams,
               ),
             ],
           ),
@@ -452,14 +400,4 @@ class _CapoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CapoPainter old) => old.color != color;
-}
-
-/// 운지표를 어디에 보여줄지.
-enum _DiagramMode {
-  top('맨 위에 모아 보기'),
-  inline('모든 코드 아래에 보기'),
-  hidden('운지표 숨기기');
-
-  const _DiagramMode(this.label);
-  final String label;
 }
