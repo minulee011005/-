@@ -1,11 +1,11 @@
 {
-    "name": "korean_chord_app",
-    "short_name": "korean_chord_app",
+    "name": "여주린노",
+    "short_name": "여주린노",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "기타 코드 악보 앱",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
