@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
 import '../models/song.dart';
+import '../widgets/chord_diagram.dart';
 import '../widgets/chord_sheet_view.dart';
 
 /// 곡 하나의 코드 악보 화면.
@@ -25,6 +26,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   int _transpose = 0; // 원래 키에서 몇 반음 올렸는지 (-6 ~ +6)
   int _capo = 0; // 카포 위치 (0 ~ 7)
   double _fontSize = 18;
+  bool _showDiagrams = true;
   bool _autoScroll = false;
   int _scrollSpeed = 2; // 1 ~ 5
   Timer? _timer;
@@ -61,6 +63,16 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     });
   }
 
+  /// 이 곡에 나오는 코드들 (나온 순서대로, 중복 없이).
+  late final List<String> _usedChords = [
+    ...{
+      for (final line in _lines)
+        if (line is LyricLine)
+          for (final seg in line.segments)
+            if (seg.chord != null && seg.chord!.isNotEmpty) seg.chord!
+    }
+  ];
+
   String _signed(int n) => n > 0 ? '+$n' : '$n';
 
   @override
@@ -75,6 +87,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       appBar: AppBar(
         title: Text(song.title),
         actions: [
+          IconButton(
+            tooltip: _showDiagrams ? '운지표 숨기기' : '운지표 보기',
+            isSelected: _showDiagrams,
+            icon: const Icon(Icons.grid_on_outlined),
+            selectedIcon: const Icon(Icons.grid_on),
+            onPressed: () => setState(() => _showDiagrams = !_showDiagrams),
+          ),
           IconButton(
             tooltip: '글자 작게',
             icon: const Icon(Icons.text_decrease),
@@ -113,6 +132,32 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               Text(song.note!,
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+            ],
+            if (_showDiagrams) ...[
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final chord in _usedChords
+                        .map((c) => ChordTransposer.transposeChord(c, shapeShift,
+                            useFlats: ChordTransposer.usesFlats(shapeKey)))
+                        .toSet())
+                      Padding(
+                        padding: const EdgeInsets.only(right: 14),
+                        child: GestureDetector(
+                          onTap: () => showChordDiagramSheet(context, chord),
+                          child: ChordDiagram(chord: chord),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text('코드를 누르면 크게 볼 수 있어요',
+                  style: TextStyle(
+                      fontSize: 12, color: scheme.onSurfaceVariant)),
             ],
             const SizedBox(height: 16),
             ChordSheetView(

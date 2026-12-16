@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
+import 'chord_diagram.dart';
 
 /// 코드 악보를 "코드는 위, 가사는 아래" 모양으로 그려요.
 class ChordSheetView extends StatelessWidget {
@@ -69,6 +70,8 @@ class ChordSheetView extends StatelessWidget {
                         chordStyle: chordStyle,
                         lyricStyle: lyricStyle,
                         hasAnyChord: segments.any((s) => s.chord != null),
+                        hasAnyLyric:
+                            segments.any((s) => s.lyric.trim().isNotEmpty),
                       ),
                   ],
                 ),
@@ -86,6 +89,7 @@ class _Segment extends StatelessWidget {
     required this.chordStyle,
     required this.lyricStyle,
     required this.hasAnyChord,
+    required this.hasAnyLyric,
   });
 
   final String? chord;
@@ -93,6 +97,7 @@ class _Segment extends StatelessWidget {
   final TextStyle chordStyle;
   final TextStyle lyricStyle;
   final bool hasAnyChord;
+  final bool hasAnyLyric;
 
   @override
   Widget build(BuildContext context) {
@@ -104,9 +109,19 @@ class _Segment extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             // 코드가 없는 조각도 높이를 맞추려고 빈 글자를 넣어요.
-            child: Text(chord ?? ' ', style: chordStyle),
+            child: chord == null
+                ? Text(' ', style: chordStyle)
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => showChordDiagramSheet(context, chord!),
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Text(chord!, style: chordStyle),
+                    ),
+                  ),
           ),
-        if (lyric.isNotEmpty) Text(lyric, style: lyricStyle),
+        // 가사가 있는 줄이면 모든 조각의 높이를 맞추고, 코드만 있는 줄이면 가사 칸을 없애요.
+        if (hasAnyLyric) Text(lyric.isEmpty ? ' ' : lyric, style: lyricStyle),
       ],
     );
   }

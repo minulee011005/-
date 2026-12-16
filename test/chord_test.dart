@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:korean_chord_app/chord/chord_shapes.dart';
 import 'package:korean_chord_app/chord/chord_sheet_parser.dart';
 import 'package:korean_chord_app/chord/chord_transposer.dart';
 import 'package:korean_chord_app/utils/hangul_search.dart';
@@ -58,6 +59,25 @@ void main() {
       expect(HangulSearch.matches('도라지 타령', '라지타'), isTrue);
       expect(HangulSearch.matches('아리랑', 'ㄷ'), isFalse);
       expect(HangulSearch.matches('Amazing Grace', 'grace'), isTrue);
+    });
+  });
+
+  group('ChordShapes', () {
+    test('개방 코드', () {
+      expect(ChordShapes.lookup('G')!.frets, [3, 2, 0, 0, 0, 3]);
+      expect(ChordShapes.lookup('Am')!.frets, [-1, 0, 2, 2, 1, 0]);
+      expect(ChordShapes.lookup('C/E')!.frets, [-1, 3, 2, 0, 1, 0]);
+    });
+    test('바레 코드', () {
+      final f = ChordShapes.lookup('F')!;
+      expect(f.frets, [1, 3, 3, 2, 1, 1]);
+      expect(f.barre, 1);
+      expect(ChordShapes.lookup('Bm')!.frets, [-1, 2, 4, 4, 3, 2]);
+      expect(ChordShapes.lookup('Bbm7')!.frets, [-1, 1, 3, 1, 2, 1]);
+      expect(ChordShapes.lookup('F#m')!.frets, [2, 4, 4, 2, 2, 2]);
+    });
+    test('모르는 코드', () {
+      expect(ChordShapes.lookup('N.C.'), isNull);
     });
   });
 }

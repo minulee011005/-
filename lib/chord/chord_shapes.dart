@@ -1,0 +1,120 @@
+import 'chord_transposer.dart';
+
+/// 기타 코드 하나의 운지(손가락 위치).
+///
+/// [frets]는 6번줄(굵은 줄, 낮은 미)부터 1번줄(얇은 줄)까지 순서예요.
+/// -1 = 치지 않는 줄(X), 0 = 개방현(O), 1 이상 = 누르는 프렛 번호.
+class ChordShape {
+  const ChordShape(this.frets, {this.barre});
+
+  final List<int> frets;
+
+  /// 바레(검지로 여러 줄을 한 번에 누르기) 프렛. 없으면 null.
+  final int? barre;
+}
+
+class ChordShapes {
+  /// 자주 쓰는 개방 코드 모양. 키: '근음번호:종류'
+  static final Map<String, ChordShape> _open = {
+    for (final e in {
+      'C': [-1, 3, 2, 0, 1, 0],
+      'A': [-1, 0, 2, 2, 2, 0],
+      'G': [3, 2, 0, 0, 0, 3],
+      'E': [0, 2, 2, 1, 0, 0],
+      'D': [-1, -1, 0, 2, 3, 2],
+      'Am': [-1, 0, 2, 2, 1, 0],
+      'Em': [0, 2, 2, 0, 0, 0],
+      'Dm': [-1, -1, 0, 2, 3, 1],
+      'C7': [-1, 3, 2, 3, 1, 0],
+      'A7': [-1, 0, 2, 0, 2, 0],
+      'G7': [3, 2, 0, 0, 0, 1],
+      'E7': [0, 2, 0, 1, 0, 0],
+      'D7': [-1, -1, 0, 2, 1, 2],
+      'B7': [-1, 2, 1, 2, 0, 2],
+      'Am7': [-1, 0, 2, 0, 1, 0],
+      'Em7': [0, 2, 0, 0, 0, 0],
+      'Dm7': [-1, -1, 0, 2, 1, 1],
+      'Cmaj7': [-1, 3, 2, 0, 0, 0],
+      'Amaj7': [-1, 0, 2, 1, 2, 0],
+      'Gmaj7': [3, 2, 0, 0, 0, 2],
+      'Emaj7': [0, 2, 1, 1, 0, 0],
+      'Dmaj7': [-1, -1, 0, 2, 2, 2],
+      'Fmaj7': [-1, -1, 3, 2, 1, 0],
+      'Asus4': [-1, 0, 2, 2, 3, 0],
+      'Dsus4': [-1, -1, 0, 2, 3, 3],
+      'Esus4': [0, 2, 2, 2, 0, 0],
+      'Asus2': [-1, 0, 2, 2, 0, 0],
+      'Dsus2': [-1, -1, 0, 2, 3, 0],
+      'Cadd9': [-1, 3, 2, 0, 3, 0],
+    }.entries)
+      _key(e.key)!: ChordShape(e.value),
+  };
+
+  /// 바레 코드를 만들 때 쓰는 모양 (바레 프렛 기준 상대 위치).
+  static const _eShape = {
+    '': [0, 2, 2, 1, 0, 0],
+    'm': [0, 2, 2, 0, 0, 0],
+    '7': [0, 2, 0, 1, 0, 0],
+    'm7': [0, 2, 0, 0, 0, 0],
+    'maj7': [0, 2, 1, 1, 0, 0],
+    'sus4': [0, 2, 2, 2, 0, 0],
+  };
+  static const _aShape = {
+    '': [-1, 0, 2, 2, 2, 0],
+    'm': [-1, 0, 2, 2, 1, 0],
+    '7': [-1, 0, 2, 0, 2, 0],
+    'm7': [-1, 0, 2, 0, 1, 0],
+    'maj7': [-1, 0, 2, 1, 2, 0],
+    'sus4': [-1, 0, 2, 2, 3, 0],
+    'sus2': [-1, 0, 2, 2, 0, 0],
+  };
+
+  static final _chordPattern = RegExp(r'^([A-G][#b]?)(.*)$');
+
+  /// 'C#m7' → (1, 'm7'). 모르는 코드면 null.
+  static (int, String)? _split(String chord) {
+    final main = chord.split('/').first.trim();
+    final m = _chordPattern.firstMatch(main);
+    if (m == null) return null;
+    final root = ChordTransposer.noteIndex(m.group(1)!);
+    if (root == null) return null;
+    var quality = m.group(2)!;
+    quality = switch (quality) {
+      'M7' || 'Maj7' => 'maj7',
+      'min' => 'm',
+      'min7' => 'm7',
+      'sus' => 'sus4',
+      _ => quality,
+    };
+    return (root, quality);
+  }
+
+  static String? _key(String chord) {
+    final s = _split(chord);
+    return s == null ? null : '${s.$1}:${s.$2}';
+  }
+
+  /// 코드 이름으로 운지를 찾아요. 모르는 코드면 null.
+  static ChordShape? lookup(String chord) {
+    final s = _split(chord);
+    if (s == null) return null;
+    final (root, quality) = s;
+    final open = _open['$root:$quality'];
+    if (open != null) return open;
+
+    final candidates = <ChordShape>[];
+    final e = _eShape[quality];
+    if (e != null) candidates.add(_barre(e, (root - 4) % 12));
+    final a = _aShape[quality];
+    if (a != null) candidates.add(_barre(a, (root - 9) % 12));
+    if (candidates.isEmpty) return null;
+    candidates.sort((x, y) => x.barre!.compareTo(y.barre!));
+    return candidates.first;
+  }
+
+  static ChordShape _barre(List<int> rel, int fret) {
+    if (fret == 0) fret = 12;
+    return ChordShape([for (final r in rel) r < 0 ? -1 : r + fret],
+        barre: fret);
+  }
+}
