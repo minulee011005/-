@@ -27,7 +27,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   double _fontSize = 18;
   bool _showDiagrams = true;
   bool _autoScroll = false;
-  int _scrollSpeed = 2; // 1 ~ 5
+  int _scrollSpeed = 4; // 1 ~ 7 (1, 2는 아주 느린 단계)
+
+  /// 단계별로 50ms마다 내려가는 픽셀 수.
+  static const _speedSteps = [0.15, 0.25, 0.4, 0.8, 1.2, 1.6, 2.0];
   Timer? _timer;
 
   @override
@@ -58,7 +61,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         return;
       }
       _scrollController.jumpTo(
-        (pos.pixels + _scrollSpeed * 0.4).clamp(0, pos.maxScrollExtent),
+        (pos.pixels + _speedSteps[_scrollSpeed - 1]).clamp(0, pos.maxScrollExtent),
       );
     });
   }
@@ -181,7 +184,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   onMinus: _scrollSpeed > 1
                       ? () => setState(() => _scrollSpeed--)
                       : null,
-                  onPlus: _scrollSpeed < 5
+                  onPlus: _scrollSpeed < _speedSteps.length
                       ? () => setState(() => _scrollSpeed++)
                       : null,
                 ),
