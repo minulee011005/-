@@ -61,7 +61,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         return;
       }
       _scrollController.jumpTo(
-        (pos.pixels + _speedSteps[_scrollSpeed - 1]).clamp(0, pos.maxScrollExtent),
+        (pos.pixels + _speedSteps[_scrollSpeed - 1]).clamp(
+          0,
+          pos.maxScrollExtent,
+        ),
       );
     });
   }
@@ -81,27 +84,23 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(song.title),
+        // 제목은 본문 위에 크게 보여 주고, 앱바에는 버튼만
+        titleSpacing: 0,
         actions: [
-          IconButton(
-            tooltip: _showDiagrams ? '운지표 숨기기' : '운지표 보이기',
-            icon: Icon(_showDiagrams ? Icons.grid_on : Icons.grid_off),
-            onPressed: () => setState(() => _showDiagrams = !_showDiagrams),
+          _DiagramToggle(
+            on: _showDiagrams,
+            onTap: () => setState(() => _showDiagrams = !_showDiagrams),
           ),
-          IconButton(
-            tooltip: '글자 작게',
-            icon: const Icon(Icons.text_decrease),
-            onPressed: _fontSize > 12
+          const SizedBox(width: 8),
+          _FontSizeControl(
+            onSmaller: _fontSize > 12
                 ? () => setState(() => _fontSize -= 2)
                 : null,
-          ),
-          IconButton(
-            tooltip: '글자 크게',
-            icon: const Icon(Icons.text_increase),
-            onPressed: _fontSize < 32
+            onBigger: _fontSize < 32
                 ? () => setState(() => _fontSize += 2)
                 : null,
           ),
+          const SizedBox(width: 12),
         ],
       ),
       // 악보의 빈 곳을 누르면 자동 스크롤 시작/멈춤 (코드를 누르면 운지표가 떠요)
@@ -114,6 +113,14 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                song.title,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 2),
               Text(
                 song.artist,
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15),
@@ -403,4 +410,171 @@ class _CapoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CapoPainter old) => old.color != color;
+}
+
+/// 운지표 보이기/숨기기 토글. 켜져 있으면 주황색으로 채워지고,
+/// 꺼지면 회색 테두리에 빗금이 그어져요.
+class _DiagramToggle extends StatelessWidget {
+  const _DiagramToggle({required this.on, required this.onTap});
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = on ? scheme.onPrimary : scheme.onSurfaceVariant;
+    return Tooltip(
+      message: on ? '운지표 숨기기' : '운지표 보이기',
+      child: Material(
+        color: on ? scheme.primary : Colors.transparent,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: on ? scheme.primary : scheme.outlineVariant,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CustomPaint(
+                  size: const Size(22, 16),
+                  painter: _MiniDiagramPainter(fg, slashed: !on),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '운지표',
+                  style: TextStyle(
+                    color: fg,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 작은 가로 운지표 그림 (왼쪽이 너트). 꺼졌을 때는 빗금.
+class _MiniDiagramPainter extends CustomPainter {
+  _MiniDiagramPainter(this.color, {required this.slashed});
+  final Color color;
+  final bool slashed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = color.withValues(alpha: 0.75)
+      ..strokeWidth = 1;
+    final w = size.width, h = size.height;
+    // 줄 4개 (가로)
+    for (var i = 0; i < 4; i++) {
+      final y = h * (0.12 + 0.76 * i / 3);
+      canvas.drawLine(Offset(0, y), Offset(w, y), line);
+    }
+    // 너트 (왼쪽 굵은 선) + 프렛 2개
+    canvas.drawLine(
+      Offset(1, h * 0.12),
+      Offset(1, h * 0.88),
+      Paint()
+        ..color = color
+        ..strokeWidth = 2.5,
+    );
+    for (final x in [0.45, 0.9]) {
+      canvas.drawLine(Offset(w * x, h * 0.12), Offset(w * x, h * 0.88), line);
+    }
+    // 손가락 점 2개
+    final dot = Paint()..color = color;
+    canvas.drawCircle(Offset(w * 0.25, h * 0.37), 2.6, dot);
+    canvas.drawCircle(Offset(w * 0.68, h * 0.63), 2.6, dot);
+    if (slashed) {
+      canvas.drawLine(
+        Offset(w * 0.05, h),
+        Offset(w * 0.95, 0),
+        Paint()
+          ..color = color
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniDiagramPainter old) =>
+      old.color != color || old.slashed != slashed;
+}
+
+/// 글자 크기 버튼: 작은 "가"는 작게, 큰 "가"는 크게.
+class _FontSizeControl extends StatelessWidget {
+  const _FontSizeControl({required this.onSmaller, required this.onBigger});
+  final VoidCallback? onSmaller;
+  final VoidCallback? onBigger;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget half(String tip, double size, VoidCallback? onTap, String sign) {
+      final color = onTap == null
+          ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
+          : scheme.onSurface;
+      return Tooltip(
+        message: tip,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 34,
+            child: Center(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '가',
+                      style: TextStyle(
+                        fontSize: size,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                    ),
+                    TextSpan(
+                      text: sign,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: onTap == null ? color : scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: StadiumBorder(
+        side: BorderSide(color: scheme.outlineVariant, width: 1.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          half('글자 작게', 13, onSmaller, '−'),
+          Container(width: 1, height: 18, color: scheme.outlineVariant),
+          half('글자 크게', 19, onBigger, '+'),
+        ],
+      ),
+    );
+  }
 }
