@@ -80,6 +80,9 @@ void main() {
     test('이번에 추가한 코드', () {
       expect(ChordShapes.lookup('BbM7')!.frets, [-1, 1, 3, 2, 3, 1]);
       expect(ChordShapes.lookup('Gsus4')!.frets, [3, 3, 0, 0, 1, 3]);
+      expect(ChordShapes.lookup('CM7')!.frets, [-1, 3, 2, 0, 0, 0]);
+      expect(ChordShapes.lookup('D7sus4')!.frets, [-1, -1, 0, 2, 1, 3]);
+      expect(ChordShapes.lookup('Dsus4')!.frets, [-1, -1, 0, 2, 3, 3]);
       expect(ChordShapes.lookup('F2')!.frets, [-1, -1, 3, 0, 1, 1]);
       expect(ChordShapes.lookup('D/F#')!.frets, [2, -1, 0, 2, 3, 2]);
       expect(ChordShapes.lookup('Am7/G')!.frets, [3, 0, 2, 0, 1, 0]);
