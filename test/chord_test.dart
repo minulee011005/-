@@ -98,4 +98,10 @@ void main() {
     expect(ChordShapes.lookup('DmM7')!.frets, [-1, -1, 0, 2, 2, 1]);
     expect(ChordShapes.lookup('BmM7')!.frets, [-1, 2, 4, 3, 3, 2]);
   });
+
+  test('Bm7은 Bm 바레에서 새끼손가락을 뗀 모양', () {
+    final s = ChordShapes.lookup('Bm7')!;
+    expect(s.frets, [-1, 2, 4, 2, 3, 2]);
+    expect(s.barre, 2);
+  });
 }
