@@ -116,4 +116,10 @@ void main() {
     expect(ChordShapes.lookup('F#7-5')!.frets, [2, -1, 2, 3, 1, -1]);
     expect(ChordShapes.lookup('Am/Ab')!.frets, [4, -1, 2, 2, 1, 0]);
   });
+
+  test('(하이)를 붙이면 바레 코드', () {
+    final s = ChordShapes.lookup('G(하이)')!;
+    expect(s.frets, [3, 5, 5, 4, 3, 3]);
+    expect(s.barre, 3);
+  });
 }

@@ -146,10 +146,14 @@ class ChordShapes {
     final s = _split(chord);
     if (s == null) return null;
     final (root, quality) = s;
-    final slash = _open[_key(chord)];
-    if (slash != null) return slash;
-    final open = _open['$root:$quality'];
-    if (open != null) return open;
+    // 'G(하이)' 처럼 적으면 개방 코드 대신 바레(하이) 코드로 보여줘요.
+    final high = chord.contains('하이');
+    if (!high) {
+      final slash = _open[_key(chord)];
+      if (slash != null) return slash;
+      final open = _open['$root:$quality'];
+      if (open != null) return open;
+    }
 
     final candidates = <ChordShape>[];
     final e = _eShape[quality];
