@@ -3,6 +3,7 @@ import 'package:korean_chord_app/chord/chord_shapes.dart';
 import 'package:korean_chord_app/chord/chord_sheet_parser.dart';
 import 'package:korean_chord_app/chord/chord_transposer.dart';
 import 'package:korean_chord_app/utils/hangul_search.dart';
+import 'package:korean_chord_app/widgets/chord_sheet_view.dart';
 
 void main() {
   group('ChordTransposer', () {
@@ -103,5 +104,11 @@ void main() {
     final s = ChordShapes.lookup('Bm7')!;
     expect(s.frets, [-1, 2, 4, 2, 3, 2]);
     expect(s.barre, 2);
+  });
+
+  test('N.C.는 반주 없음 표시', () {
+    expect(isNoChord('N.C.'), isTrue);
+    expect(isNoChord('nc'), isTrue);
+    expect(isNoChord('C'), isFalse);
   });
 }

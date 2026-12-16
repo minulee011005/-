@@ -43,49 +43,61 @@ class ChordSheetView extends StatelessWidget {
           switch (line) {
             BlankLine() => SizedBox(height: fontSize * 0.8),
             SectionLine(:final label) => Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 6),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: fontSize * 0.75,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.onSecondaryContainer,
                   ),
-                  child: Text(label,
-                      style: TextStyle(
-                          fontSize: fontSize * 0.75,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onSecondaryContainer)),
                 ),
               ),
+            ),
             LyricLine(:final segments) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  children: [
-                    for (final seg in segments)
-                      _Segment(
-                        chord: seg.chord == null
-                            ? null
-                            : ChordTransposer.transposeChord(
-                                seg.chord!, semitones,
-                                useFlats: useFlats),
-                        lyric: seg.lyric,
-                        chordStyle: chordStyle,
-                        diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
-                        lyricStyle: lyricStyle,
-                        hasAnyChord: segments.any((s) => s.chord != null),
-                        hasAnyLyric:
-                            segments.any((s) => s.lyric.trim().isNotEmpty),
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  for (final seg in segments)
+                    _Segment(
+                      chord: seg.chord == null
+                          ? null
+                          : ChordTransposer.transposeChord(
+                              seg.chord!,
+                              semitones,
+                              useFlats: useFlats,
+                            ),
+                      lyric: seg.lyric,
+                      chordStyle: chordStyle,
+                      diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
+                      lyricStyle: lyricStyle,
+                      hasAnyChord: segments.any((s) => s.chord != null),
+                      hasAnyLyric: segments.any(
+                        (s) => s.lyric.trim().isNotEmpty,
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
+            ),
           },
       ],
     );
   }
 }
+
+/// 'N.C.'(No Chord): 반주 없이 부르는 부분 표시.
+bool isNoChord(String chord) =>
+    const {'N.C.', 'NC', 'N.C'}.contains(chord.trim().toUpperCase());
 
 class _Segment extends StatelessWidget {
   const _Segment({
@@ -118,6 +130,24 @@ class _Segment extends StatelessWidget {
             // 코드가 없는 조각도 높이를 맞추려고 빈 글자를 넣어요.
             child: chord == null
                 ? Text(' ', style: chordStyle)
+                : isNoChord(chord!)
+                // N.C. = 반주 없이 부르는 부분 (독백 등)
+                ? Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'N.C. 반주 없음',
+                      style: chordStyle.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: (chordStyle.fontSize ?? 15) * 0.8,
+                      ),
+                    ),
+                  )
                 : GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => showChordDiagramSheet(context, chord!),
@@ -132,9 +162,10 @@ class _Segment extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 2),
                               child: ChordDiagram(
-                                  chord: chord!,
-                                  width: diagramWidth!,
-                                  showName: false),
+                                chord: chord!,
+                                width: diagramWidth!,
+                                showName: false,
+                              ),
                             ),
                         ],
                       ),
