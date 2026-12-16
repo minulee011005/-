@@ -59,7 +59,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         return;
       }
       _scrollController.jumpTo(
-          (pos.pixels + _scrollSpeed * 0.4).clamp(0, pos.maxScrollExtent));
+        (pos.pixels + _scrollSpeed * 0.4).clamp(0, pos.maxScrollExtent),
+      );
     });
   }
 
@@ -69,8 +70,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       for (final line in _lines)
         if (line is LyricLine)
           for (final seg in line.segments)
-            if (seg.chord != null && seg.chord!.isNotEmpty) seg.chord!
-    }
+            if (seg.chord != null && seg.chord!.isNotEmpty) seg.chord!,
+    },
   ];
 
   String _signed(int n) => n > 0 ? '+$n' : '$n';
@@ -79,9 +80,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   Widget build(BuildContext context) {
     final song = widget.song;
     final scheme = Theme.of(context).colorScheme;
-    final soundingKey =
-        ChordTransposer.transposeKey(
-            song.originalKey, song.capo + song.tuning + _transpose);
+    final soundingKey = ChordTransposer.transposeKey(
+      song.originalKey,
+      song.capo + song.tuning + _transpose,
+    );
     final shapeShift = song.capo + _transpose - _capo;
     final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
 
@@ -115,66 +117,89 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(song.artist,
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15)),
-            const SizedBox(height: 4),
-            Text(
-              _capo == 0
-                  ? '키 $soundingKey'
-                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
-                  : '키 $soundingKey'
-                      '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
-                      ' · 카포 $_capo → $shapeKey 코드 모양으로 연주',
-              style: TextStyle(
-                  color: scheme.primary, fontWeight: FontWeight.bold),
-            ),
-            if (song.note != null) ...[
-              const SizedBox(height: 4),
-              Text(song.note!,
-                  style:
-                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
-            ],
-            if (_diagramMode == _DiagramMode.top) ...[
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final chord in _usedChords
-                        .map((c) => ChordTransposer.transposeChord(c, shapeShift,
-                            useFlats: ChordTransposer.usesFlats(shapeKey)))
-                        .toSet())
-                      Padding(
-                        padding: const EdgeInsets.only(right: 14),
-                        child: GestureDetector(
-                          onTap: () => showChordDiagramSheet(context, chord),
-                          child: ChordDiagram(chord: chord),
-                        ),
-                      ),
-                  ],
-                ),
+      // 악보의 빈 곳을 누르면 자동 스크롤 시작/멈춤 (코드를 누르면 운지표가 떠요)
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleAutoScroll,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                song.artist,
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15),
               ),
               const SizedBox(height: 4),
-              Text('코드를 누르면 크게 볼 수 있어요',
+              Text(
+                _capo == 0
+                    ? '키 $soundingKey'
+                          '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
+                    : '키 $soundingKey'
+                          '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
+                          ' · 카포 $_capo → $shapeKey 코드 모양으로 연주',
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              if (song.note != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  song.note!,
                   style: TextStyle(
-                      fontSize: 12, color: scheme.onSurfaceVariant)),
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+              if (_diagramMode == _DiagramMode.top) ...[
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final chord
+                          in _usedChords
+                              .map(
+                                (c) => ChordTransposer.transposeChord(
+                                  c,
+                                  shapeShift,
+                                  useFlats: ChordTransposer.usesFlats(shapeKey),
+                                ),
+                              )
+                              .toSet())
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14),
+                          child: GestureDetector(
+                            onTap: () => showChordDiagramSheet(context, chord),
+                            child: ChordDiagram(chord: chord),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '코드를 누르면 크게 볼 수 있어요',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              ChordSheetView(
+                lines: _lines,
+                semitones: shapeShift,
+                useFlats: ChordTransposer.usesFlats(shapeKey),
+                fontSize: _fontSize,
+                inlineDiagrams: _diagramMode == _DiagramMode.inline,
+              ),
             ],
-            const SizedBox(height: 16),
-            ChordSheetView(
-              lines: _lines,
-              semitones: shapeShift,
-              useFlats: ChordTransposer.usesFlats(shapeKey),
-              fontSize: _fontSize,
-              inlineDiagrams: _diagramMode == _DiagramMode.inline,
-            ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -184,69 +209,80 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: LayoutBuilder(builder: (context, box) {
-            final controls = [
-              _ControlCard(
-                icon: const Icon(Icons.music_note, size: 14),
-                label: '키',
-                value: _transpose == 0 ? '원키' : _signed(_transpose),
-                onMinus: () => _changeTranspose(-1),
-                onPlus: () => _changeTranspose(1),
-              ),
-              _ControlCard(
-                icon: const _CapoIcon(),
-                label: '카포',
-                value: _capo == 0 ? '없음' : '$_capo',
-                onMinus: _capo > 0 ? () => setState(() => _capo--) : null,
-                onPlus: _capo < 7 ? () => setState(() => _capo++) : null,
-              ),
-              _ControlCard(
-                icon: const Icon(Icons.speed, size: 14),
-                label: '스크롤 속도',
-                value: '$_scrollSpeed',
-                onMinus: _scrollSpeed > 1
-                    ? () => setState(() => _scrollSpeed--)
-                    : null,
-                onPlus: _scrollSpeed < 5
-                    ? () => setState(() => _scrollSpeed++)
-                    : null,
-              ),
-            ];
-            final play = SizedBox(
-              height: 40,
-              child: FilledButton.icon(
-                onPressed: _toggleAutoScroll,
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  textStyle: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.bold),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final controls = [
+                _ControlCard(
+                  icon: const Icon(Icons.music_note, size: 14),
+                  label: '키',
+                  value: _transpose == 0 ? '원키' : _signed(_transpose),
+                  onMinus: () => _changeTranspose(-1),
+                  onPlus: () => _changeTranspose(1),
                 ),
-                icon: Icon(_autoScroll ? Icons.pause : Icons.play_arrow,
-                    size: 20),
-                label: Text(_autoScroll ? '자동 스크롤 멈춤' : '자동 스크롤 시작'),
-              ),
-            );
-            final row = Row(children: [
-              for (final c in controls) ...[
-                Expanded(child: c),
-                if (c != controls.last) const SizedBox(width: 8),
-              ],
-            ]);
-            // 넓은 화면은 한 줄, 휴대폰은 두 줄
-            if (box.maxWidth >= 720) {
-              return Row(children: [
-                Expanded(flex: 3, child: row),
-                const SizedBox(width: 8),
-                Expanded(child: play),
-              ]);
-            }
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [row, const SizedBox(height: 6), play],
-            );
-          }),
+                _ControlCard(
+                  icon: const _CapoIcon(),
+                  label: '카포',
+                  value: _capo == 0 ? '없음' : '$_capo',
+                  onMinus: _capo > 0 ? () => setState(() => _capo--) : null,
+                  onPlus: _capo < 7 ? () => setState(() => _capo++) : null,
+                ),
+                _ControlCard(
+                  icon: const Icon(Icons.speed, size: 14),
+                  label: '스크롤 속도',
+                  value: '$_scrollSpeed',
+                  onMinus: _scrollSpeed > 1
+                      ? () => setState(() => _scrollSpeed--)
+                      : null,
+                  onPlus: _scrollSpeed < 5
+                      ? () => setState(() => _scrollSpeed++)
+                      : null,
+                ),
+              ];
+              final play = SizedBox(
+                height: 40,
+                child: FilledButton.icon(
+                  onPressed: _toggleAutoScroll,
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  icon: Icon(
+                    _autoScroll ? Icons.pause : Icons.play_arrow,
+                    size: 20,
+                  ),
+                  label: Text(_autoScroll ? '자동 스크롤 멈춤' : '자동 스크롤 시작'),
+                ),
+              );
+              final row = Row(
+                children: [
+                  for (final c in controls) ...[
+                    Expanded(child: c),
+                    if (c != controls.last) const SizedBox(width: 8),
+                  ],
+                ],
+              );
+              // 넓은 화면은 한 줄, 휴대폰은 두 줄
+              if (box.maxWidth >= 720) {
+                return Row(
+                  children: [
+                    Expanded(flex: 3, child: row),
+                    const SizedBox(width: 8),
+                    Expanded(child: play),
+                  ],
+                );
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [row, const SizedBox(height: 6), play],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -285,15 +321,20 @@ class _ControlCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconTheme(
-                  data: IconThemeData(color: scheme.primary), child: icon),
+                data: IconThemeData(color: scheme.primary),
+                child: icon,
+              ),
               const SizedBox(width: 4),
               Flexible(
-                child: Text(label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: scheme.onPrimaryContainer)),
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
               ),
             ],
           ),
@@ -301,19 +342,28 @@ class _ControlCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _RoundButton(
-                  icon: Icons.remove, tooltip: '$label 내리기', onTap: onMinus),
+                icon: Icons.remove,
+                tooltip: '$label 내리기',
+                onTap: onMinus,
+              ),
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(value,
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onSurface)),
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
               _RoundButton(
-                  icon: Icons.add, tooltip: '$label 올리기', onTap: onPlus),
+                icon: Icons.add,
+                tooltip: '$label 올리기',
+                onTap: onPlus,
+              ),
             ],
           ),
         ],
@@ -323,8 +373,11 @@ class _ControlCard extends StatelessWidget {
 }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton(
-      {required this.icon, required this.tooltip, required this.onTap});
+  const _RoundButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String tooltip;
@@ -378,12 +431,21 @@ class _CapoPainter extends CustomPainter {
     }
     // 프렛 3개
     for (final x in [0.12, 0.5, 0.88]) {
-      canvas.drawLine(Offset(size.width * x, top), Offset(size.width * x, bottom), thin);
+      canvas.drawLine(
+        Offset(size.width * x, top),
+        Offset(size.width * x, bottom),
+        thin,
+      );
     }
     // 카포 (굵은 막대)
     canvas.drawRRect(
-      RRect.fromLTRBR(size.width * 0.27, 0, size.width * 0.43, size.height,
-          const Radius.circular(2)),
+      RRect.fromLTRBR(
+        size.width * 0.27,
+        0,
+        size.width * 0.43,
+        size.height,
+        const Radius.circular(2),
+      ),
       Paint()..color = color,
     );
   }

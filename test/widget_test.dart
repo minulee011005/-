@@ -38,4 +38,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
   });
+  testWidgets('악보 빈 곳을 누르면 자동 스크롤이 켜지고 꺼진다', (tester) async {
+    await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('도라지 타령'));
+    await tester.pumpAndSettle();
+    expect(find.text('자동 스크롤 시작'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 300));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('자동 스크롤 멈춤'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 300));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('자동 스크롤 시작'), findsOneWidget);
+  });
 }
