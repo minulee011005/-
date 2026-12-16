@@ -40,8 +40,18 @@ class _SongListScreenState extends State<SongListScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('여주린노',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        toolbarHeight: 68,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('여주린노',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('여섯 개의 줄로 인생을 노래하다',
+                style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ],
+        ),
       ),
       body: Column(
         children: [
