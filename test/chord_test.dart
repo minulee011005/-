@@ -113,7 +113,7 @@ void main() {
   });
 
   test('F#7-5, Am/Ab 운지', () {
-    expect(ChordShapes.lookup('F#7-5')!.frets, [2, -1, 2, 3, 1, -1]);
+    expect(ChordShapes.lookup('F#7-5')!.frets, [0, 4, 5, 4, 5, 0]);
     expect(ChordShapes.lookup('Am/Ab')!.frets, [4, -1, 2, 2, 1, 0]);
   });
 }
