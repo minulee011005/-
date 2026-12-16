@@ -182,25 +182,25 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             color: scheme.surface,
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
           child: LayoutBuilder(builder: (context, box) {
             final controls = [
               _ControlCard(
-                icon: Icons.music_note,
+                icon: const Icon(Icons.music_note, size: 14),
                 label: '키',
                 value: _transpose == 0 ? '원키' : _signed(_transpose),
                 onMinus: () => _changeTranspose(-1),
                 onPlus: () => _changeTranspose(1),
               ),
               _ControlCard(
-                icon: Icons.linear_scale,
+                icon: const _CapoIcon(),
                 label: '카포',
                 value: _capo == 0 ? '없음' : '$_capo',
                 onMinus: _capo > 0 ? () => setState(() => _capo--) : null,
                 onPlus: _capo < 7 ? () => setState(() => _capo++) : null,
               ),
               _ControlCard(
-                icon: Icons.speed,
+                icon: const Icon(Icons.speed, size: 14),
                 label: '스크롤 속도',
                 value: '$_scrollSpeed',
                 onMinus: _scrollSpeed > 1
@@ -212,16 +212,17 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               ),
             ];
             final play = SizedBox(
-              height: 52,
+              height: 40,
               child: FilledButton.icon(
                 onPressed: _toggleAutoScroll,
                 style: FilledButton.styleFrom(
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                      borderRadius: BorderRadius.circular(12)),
                   textStyle: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold),
+                      fontSize: 14, fontWeight: FontWeight.bold),
                 ),
-                icon: Icon(_autoScroll ? Icons.pause : Icons.play_arrow),
+                icon: Icon(_autoScroll ? Icons.pause : Icons.play_arrow,
+                    size: 20),
                 label: Text(_autoScroll ? '자동 스크롤 멈춤' : '자동 스크롤 시작'),
               ),
             );
@@ -242,7 +243,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [row, const SizedBox(height: 8), play],
+              children: [row, const SizedBox(height: 6), play],
             );
           }),
         ),
@@ -261,7 +262,7 @@ class _ControlCard extends StatelessWidget {
     required this.onPlus,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String label;
   final String value;
   final VoidCallback? onMinus;
@@ -271,10 +272,10 @@ class _ControlCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+      padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
       decoration: BoxDecoration(
         color: scheme.primaryContainer.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -282,13 +283,14 @@ class _ControlCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: scheme.primary),
+              IconTheme(
+                  data: IconThemeData(color: scheme.primary), child: icon),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(label,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: scheme.onPrimaryContainer)),
               ),
@@ -304,7 +306,7 @@ class _ControlCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(value,
                       style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: scheme.onSurface)),
                 ),
@@ -337,12 +339,56 @@ class _RoundButton extends StatelessWidget {
         backgroundColor: scheme.surface,
         foregroundColor: scheme.primary,
         disabledBackgroundColor: scheme.surface.withValues(alpha: 0.5),
-        minimumSize: const Size(40, 40),
+        minimumSize: const Size(30, 30),
+        maximumSize: const Size(30, 30),
         padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: Icon(icon, size: 22),
+      icon: Icon(icon, size: 18),
     );
   }
+}
+
+/// 카포 아이콘: 기타 지판(가로줄 = 줄, 세로줄 = 프렛) 위에 카포가 걸린 모양.
+class _CapoIcon extends StatelessWidget {
+  const _CapoIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = IconTheme.of(context).color ?? Colors.black;
+    return CustomPaint(size: const Size(18, 14), painter: _CapoPainter(color));
+  }
+}
+
+class _CapoPainter extends CustomPainter {
+  _CapoPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final thin = Paint()
+      ..color = color.withValues(alpha: 0.6)
+      ..strokeWidth = 1;
+    final top = size.height * 0.18, bottom = size.height * 0.82;
+    // 줄 4개
+    for (var i = 0; i < 4; i++) {
+      final y = top + (bottom - top) * i / 3;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), thin);
+    }
+    // 프렛 3개
+    for (final x in [0.12, 0.5, 0.88]) {
+      canvas.drawLine(Offset(size.width * x, top), Offset(size.width * x, bottom), thin);
+    }
+    // 카포 (굵은 막대)
+    canvas.drawRRect(
+      RRect.fromLTRBR(size.width * 0.27, 0, size.width * 0.43, size.height,
+          const Radius.circular(2)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CapoPainter old) => old.color != color;
 }
 
 /// 운지표를 어디에 보여줄지.
