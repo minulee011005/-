@@ -46,10 +46,27 @@ class _SongListScreenState extends State<SongListScreen> {
           children: [
             const Text('여주린노',
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            Text('여섯 개의 줄로 인생을 노래하다',
-                style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            // 여·줄·인·노 글자만 색을 입혀서 이름의 뜻이 보이게
+            Text.rich(
+              TextSpan(
+                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                children: [
+                  for (final (text, key) in const [
+                    ('여', true), ('섯 개의 ', false), ('줄', true), ('로 ', false),
+                    ('인', true), ('생을 ', false), ('노', true), ('래하다', false),
+                  ])
+                    TextSpan(
+                      text: text,
+                      style: key
+                          ? TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14)
+                          : null,
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -59,7 +76,7 @@ class _SongListScreenState extends State<SongListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: SearchBar(
               controller: _searchController,
-              hintText: '곡 제목, 가수 검색 (초성도 돼요: ㅇㄹㄹ)',
+              hintText: '곡 제목, 가수 검색',
               leading: const Icon(Icons.search),
               trailing: [
                 if (_query.isNotEmpty)
