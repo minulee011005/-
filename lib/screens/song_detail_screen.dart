@@ -161,12 +161,9 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                _capo == 0
-                    ? '키 $soundingKey'
-                          '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
-                    : '키 $soundingKey'
-                          '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
-                          ' · 카포 $_capo → $shapeKey 코드 모양으로 연주',
+                '키 $soundingKey'
+                '${_transpose == 0 ? ' (원키)' : ' (원키 ${song.soundingKey}, ${_signed(_transpose)})'}'
+                ' · ${_capo == 0 ? '카포 없음' : '카포 $_capo'}',
                 style: TextStyle(
                   color: scheme.primary,
                   fontWeight: FontWeight.bold,
