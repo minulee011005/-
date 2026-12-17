@@ -365,6 +365,7 @@ class _LineCardState extends State<_LineCard> {
       child: ChoiceChip(
         label: Text(line.chords[i]),
         selected: selected,
+        showCheckmark: false,
         onSelected: (_) => setState(() => _selected = i),
         avatar: placed && line.hasLyric
             ? Icon(Icons.check, size: 14, color: scheme.primary)
