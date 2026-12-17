@@ -1,7 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/song.dart';
-import 'sample_songs.dart';
 import 'song_events.dart';
 import 'song_repository.dart';
 
@@ -52,8 +51,8 @@ class SupabaseSongRepository implements SongRepository {
     } catch (_) {
       // 못 받으면 마지막으로 받은 목록을 보여줘요.
     }
-    final byId = {for (final s in sampleSongs) s.id: s, ..._cache};
-    final songs = byId.values.toList();
+    // 예시 곡(아리랑 등)은 넣지 않고, 등록한 곡만 보여줘요.
+    final songs = _cache.values.toList();
     songs.sort((a, b) => a.title.compareTo(b.title));
     return songs;
   }
