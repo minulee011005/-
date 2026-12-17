@@ -219,11 +219,6 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             label: const Text('줄 추가'),
           ),
           OutlinedButton.icon(
-            onPressed: () => _insert(_lines.length, EditLine.blank()),
-            icon: const Icon(Icons.space_bar),
-            label: const Text('빈 줄 추가'),
-          ),
-          OutlinedButton.icon(
             onPressed: _copyLine,
             icon: const Icon(Icons.content_copy, size: 18),
             label: const Text('줄 복사'),
