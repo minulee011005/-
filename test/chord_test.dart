@@ -135,4 +135,12 @@ void main() {
     expect(ChordShapes.lookup('Asus2/E')!.frets, [0, 0, 2, 2, 0, 0]);
     expect(ChordShapes.lookup('Esus2')!.frets, [0, 2, 4, 4, 0, 0]);
   });
+
+  test('미누 님이 정한 운지: E9, G#m7, A9, Esus2', () {
+    expect(ChordShapes.lookup('E9')!.frets, [0, 2, 4, 1, 0, 0]);
+    expect(ChordShapes.lookup('G#m7')!.frets, [4, 0, 4, 4, 0, 0]);
+    expect(ChordShapes.lookup('A9')!.frets, [0, 0, 2, 2, 0, 0]);
+    expect(ChordShapes.lookup('Esus2')!.frets, [0, 2, 4, 4, 0, 0]);
+    expect(ChordShapes.lookup('F#m11')!.frets, [2, 0, 2, 2, 0, 0]);
+  });
 }
