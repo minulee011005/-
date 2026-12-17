@@ -7,8 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('곡 목록이 보이고, 누르면 악보가 열리고, 키를 올릴 수 있다',
-      (tester) async {
+  testWidgets('곡 목록이 보이고, 누르면 악보가 열리고, 키를 올릴 수 있다', (tester) async {
     await tester.pumpWidget(const ChordApp());
     await tester.pump(const Duration(seconds: 2)); // 첫 로딩 화면 지나가기
     await tester.pumpAndSettle();
@@ -91,9 +90,13 @@ void main() {
     await tester.tap(find.text('새 곡'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, '코드 (띄어쓰기로 구분)'), 'G C');
+      find.widgetWithText(TextField, '코드 (띄어쓰기로 구분)'),
+      'G C',
+    );
     await tester.enterText(
-        find.widgetWithText(TextField, '가사 (비우면 코드만 있는 줄)'), '반복 가사');
+      find.widgetWithText(TextField, '가사 (비우면 코드만 있는 줄)'),
+      '반복 가사',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('줄 복사'));
     await tester.pumpAndSettle();

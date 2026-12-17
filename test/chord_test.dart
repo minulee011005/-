@@ -143,4 +143,48 @@ void main() {
     expect(ChordShapes.lookup('Esus2')!.frets, [0, 2, 4, 4, 0, 0]);
     expect(ChordShapes.lookup('F#m11')!.frets, [2, 0, 2, 2, 0, 0]);
   });
+
+  test('사전에 없는 코드 종류도 바레 모양으로 만들어요', () {
+    expect(ChordShapes.lookup('C#7sus4')!.frets, [-1, 4, 6, 4, 7, 4]);
+    expect(ChordShapes.lookup('C#7')!.frets, [-1, 4, 6, 4, 6, 4]);
+    for (final q in [
+      '7sus4',
+      '6',
+      'm6',
+      '9',
+      'm9',
+      '13',
+      'add9',
+      'm11',
+      '7b5',
+      'm7b5',
+      'dim',
+      'dim7',
+      'aug',
+      'sus2',
+      'o',
+      '+',
+      'ø',
+    ]) {
+      for (final r in [
+        'C',
+        'C#',
+        'D',
+        'Eb',
+        'E',
+        'F',
+        'F#',
+        'G',
+        'Ab',
+        'A',
+        'Bb',
+        'B',
+      ]) {
+        expect(ChordShapes.lookup('$r$q'), isNotNull, reason: '$r$q');
+      }
+    }
+    // 직접 정한 운지는 그대로
+    expect(ChordShapes.lookup('E9')!.frets, [0, 2, 4, 1, 0, 0]);
+    expect(ChordShapes.lookup('A9')!.frets, [0, 0, 2, 2, 0, 0]);
+  });
 }
