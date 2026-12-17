@@ -1,6 +1,7 @@
 -- 여주린노: Supabase 처음 설정 (한 번만 실행)
 -- Supabase 대시보드 > SQL Editor 에 통째로 붙여 넣고 Run 을 누르세요.
 -- 여러 번 실행해도 안전해요 (이미 있는 곡은 덮어쓰지 않아요).
+-- 가입은 꼭 막아 두세요: Authentication > Sign In / Providers > Allow new users to sign up 끄기
 
 -- 1) 곡 표
 create table if not exists public.songs (
@@ -63,10 +64,21 @@ begin
   end if;
 end $$;
 
--- 6) 지금 만들어 둔 계정(미누 님 관리자 계정)을 관리자로 등록
+-- 6) Supabase 대시보드에서 만든 계정은 모두 관리자(곡 등록 가능)
+--    가입은 막아 두고, 같이 할 친구는 Authentication > Users > Add user 로 추가해요.
 insert into public.admins (user_id)
 select id from auth.users
 on conflict do nothing;
+
+create or replace function public.add_new_user_as_admin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.admins (user_id) values (new.id) on conflict do nothing;
+  return new;
+end $$;
+drop trigger if exists add_new_user_as_admin on auth.users;
+create trigger add_new_user_as_admin after insert on auth.users
+  for each row execute function public.add_new_user_as_admin();
 
 -- 7) 웹 미리보기에 저장돼 있던 곡 옮기기 (2026-12-17 백업)
 insert into public.songs (id, data) values ('gobaek', $song${"artist": "뜨거운 감자", "capo": 0, "id": "gobaek", "note": null, "originalKey": "A", "sheet": "[A] 달이 차[C#m]고[Em] 내 마[D]음도 차고[Bm] 이대로 담[BmM7]아두기엔\n[Bm7] 너무 [E]안타까워[G] 너를 [D]향해 가는[E]데\n[A] 달은 [C#m]나에게[Em] 오라 손[D]짓하고[Bm] 귓속에 얘[BmM7]길하네\n[Bm7] 지금 이[E] 순간이[G] 바로 그[D] 순간이야[E]\n\n[A] 제일 맘에[Dm] 드는 옷을 입고[A] 노란 꽃 한[Dm]송이를 손에 들고\n[C#m] 널 바라[F#m7]보다 그만 [Bm]나도 모르게 웃[E]어버렸네\n\n[A]이게 아닌데[E] 내 맘은 [F#m7]이게 아닌데[C#m]\n널 위해[D] 준비한[A] 오백[Bm]가지 멋진 말이 [E]남았는데\n[A]사랑한다는[E] 그 흔한 [F#m7]말이 아니[C#m]야\n그보다[D] 더욱더[A] 로맨틱[Bm]하고 달콤한 [E]말을 준비했단말야\n\n[A] [Dm] [A] [Dm]\n[C#m] [F#m7] [Bm] [E]\n\n[A] 숨이 차[C#m]고[Em] 밤 공[D]기도 차고[Bm] 두 눈을 [BmM7]감아야만\n[Bm7] 니 모[E]습이 보여[G] 걸을 [D]수가 없는데[E]\n[A] 구름 위를[Dm] 걷는 다는 말이[A] 과장이 아[Dm]니란 걸 알게 됐어\n[C#m] 널 알게 된[F#m7] 후 부터 [Bm]나의 모든 건 다 [E]달라졌어\n\n[A]이게 아닌[E]데 내 맘은 [F#m7]이게 아닌데[C#m]\n널 위해[D] 준비한[A] 오백[Bm]가지 멋진 말이 [E]남았는데\n[A]사랑한다[E]는 그 흔한 [F#m7]말이 아니야[C#m]\n그보다[D] 더욱더[A] 로맨[Bm]틱하고 달콤한 [E]말을 준비했단말야\n\n[A] 나를 봐줘요[E] 내 말을 [F#m7]들어 봐줘요[C#m]\n아무리[D] 생각을[A] 하고 또[Bm] 해도 믿어지[E]지 않을만큼 사랑해\n\n[A] [Dm] [A] [Dm]\n[C#m] [F#m7] [Bm] [E] [A]\n", "title": "고백", "tuning": 0}$song$::jsonb)
