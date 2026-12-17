@@ -41,7 +41,10 @@ class LocalSongRepository implements SongRepository {
     } catch (_) {
       // 저장소를 못 쓰면 앱 안의 곡만 보여줘요.
     }
-    // 웹 미리보기: 온라인에 저장된 곡이 우선이에요.
+  }
+
+  /// 웹 미리보기: 온라인에 저장된 곡을 매번 다시 확인해요 (온라인 쪽이 우선).
+  Future<void> _mergeCloud() async {
     final cloud = await CloudStore.load();
     for (final j in cloud ?? const []) {
       try {
@@ -54,6 +57,7 @@ class LocalSongRepository implements SongRepository {
   @override
   Future<List<Song>> fetchSongs() async {
     await _load();
+    await _mergeCloud();
     final byId = {for (final s in sampleSongs) s.id: s, ..._memory};
     final songs = byId.values.toList();
     songs.sort((a, b) => a.title.compareTo(b.title));

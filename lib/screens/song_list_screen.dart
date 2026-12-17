@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/cloud/cloud_store.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../theme/brand.dart';
@@ -24,6 +25,15 @@ class _SongListScreenState extends State<SongListScreen> {
     final next = widget.repository.fetchSongs();
     setState(() {
       _songsFuture = next;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 온라인 목록이 늦게 도착하거나 바뀌면 다시 불러와요.
+    CloudStore.listen(() {
+      if (mounted) _reload();
     });
   }
 
