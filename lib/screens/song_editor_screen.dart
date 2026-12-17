@@ -54,8 +54,28 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       tuning: base?.tuning ?? 0,
       note: base?.note,
     );
-    await widget.repository.saveSong(song);
+    final kept = await widget.repository.saveSong(song);
     if (!mounted) return;
+    if (!kept) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('임시로만 저장됐어요'),
+          content: const Text(
+            '지금 화면에서는 곡을 오래 보관할 수 없어서, '
+            '새로고침하거나 창을 닫으면 사라져요.\n'
+            'Claude에 로그인한 상태에서, 등록 권한이 있는 계정으로 열어 주세요.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
     Navigator.of(context).pop(song);
   }
 

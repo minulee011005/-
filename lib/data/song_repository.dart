@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/song.dart';
+import 'cloud/cloud_store.dart';
 import 'sample_songs.dart';
 
 /// 곡 목록을 가져오고 저장하는 곳.
@@ -13,7 +14,8 @@ abstract class SongRepository {
   Future<List<Song>> fetchSongs();
 
   /// 곡을 저장해요. 같은 id가 있으면 덮어써요.
-  Future<void> saveSong(Song song);
+  /// 앱을 다시 켜도 남도록 저장됐으면 true.
+  Future<bool> saveSong(Song song);
 }
 
 class LocalSongRepository implements SongRepository {
@@ -39,6 +41,14 @@ class LocalSongRepository implements SongRepository {
     } catch (_) {
       // 저장소를 못 쓰면 앱 안의 곡만 보여줘요.
     }
+    // 웹 미리보기: 온라인에 저장된 곡이 우선이에요.
+    final cloud = await CloudStore.load();
+    for (final j in cloud ?? const []) {
+      try {
+        final song = Song.fromJson((j as Map).cast<String, Object?>());
+        _memory[song.id] = song;
+      } catch (_) {}
+    }
   }
 
   @override
@@ -51,17 +61,21 @@ class LocalSongRepository implements SongRepository {
   }
 
   @override
-  Future<void> saveSong(Song song) async {
+  Future<bool> saveSong(Song song) async {
     await _load();
     _memory[song.id] = song;
+    var kept = await CloudStore.save(song.id, song.toJson());
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _key,
-        jsonEncode([for (final s in _memory.values) s.toJson()]),
-      );
+      kept =
+          await prefs.setString(
+            _key,
+            jsonEncode([for (final s in _memory.values) s.toJson()]),
+          ) ||
+          kept;
     } catch (_) {
       // 저장소를 못 쓰면 앱을 켜 둔 동안만 유지돼요.
     }
+    return kept;
   }
 }
