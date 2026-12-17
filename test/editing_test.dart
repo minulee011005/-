@@ -30,4 +30,12 @@ void main() {
     expect(line.positions, [0, 1, null]);
     expect(line.toSheet(), '[G]가[C]나 [D]');
   });
+
+  test('빈 새 줄에 코드를 입력해도 오류가 없다', () {
+    final line = EditLine();
+    line.setChordsText('G C D');
+    line.setLyric('가나다라');
+    line.positions[1] = 2;
+    expect(line.toSheet(), '가나[C]다라 [G] [D]');
+  });
 }
