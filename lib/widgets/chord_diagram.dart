@@ -88,7 +88,7 @@ class _DiagramPainter extends CustomPainter {
     final left = size.width * 0.14;
     final right = size.width * 0.98;
     final top = size.height * 0.06;
-    final bottom = size.height * (startFret > 1 ? 0.8 : 0.94);
+    final bottom = size.height * (startFret > 1 ? 0.74 : 0.94);
     final fretGap = (right - left) / _fretCount;
     final stringGap = (bottom - top) / 5;
     final line = Paint()
@@ -115,13 +115,40 @@ class _DiagramPainter extends CustomPainter {
     }
     // 시작 프렛 번호 (아래쪽)
     if (startFret > 1) {
-      _text(
+      // 숫자는 크고 아주 굵게, 'fr'은 작게. 바레(주황 기둥) 끝보다 아래에 둬요.
+      const labelInk = Color(0xFF111111);
+      final tp = TextPainter(
+        text: TextSpan(
+          children: [
+            TextSpan(
+              text: '$startFret',
+              style: TextStyle(
+                fontSize: size.height * 0.22,
+                fontWeight: FontWeight.w900,
+                color: labelInk,
+                height: 1,
+              ),
+            ),
+            TextSpan(
+              text: 'fr',
+              style: TextStyle(
+                fontSize: size.height * 0.15,
+                fontWeight: FontWeight.w700,
+                color: labelInk,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final barreEnd = bottom + (bottom - top) / 5 * 0.4;
+      tp.paint(
         canvas,
-        '${startFret}fr',
-        Offset(left + fretGap / 2, bottom + (size.height - bottom) / 2),
-        size.height * 0.19,
-        const Color(0xFF111111),
-        weight: FontWeight.w700,
+        Offset(
+          left + fretGap / 2 - tp.width / 2,
+          barreEnd + (size.height - barreEnd - tp.height) / 2 + 1,
+        ),
       );
     }
 
