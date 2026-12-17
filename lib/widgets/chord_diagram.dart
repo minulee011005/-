@@ -119,8 +119,9 @@ class _DiagramPainter extends CustomPainter {
         canvas,
         '${startFret}fr',
         Offset(left + fretGap / 2, bottom + (size.height - bottom) / 2),
-        size.height * 0.16,
-        ink,
+        size.height * 0.19,
+        const Color(0xFF111111),
+        weight: FontWeight.w700,
       );
     }
 
@@ -170,11 +171,18 @@ class _DiagramPainter extends CustomPainter {
     }
   }
 
-  void _text(Canvas canvas, String s, Offset center, double size, Color color) {
+  void _text(
+    Canvas canvas,
+    String s,
+    Offset center,
+    double size,
+    Color color, {
+    FontWeight? weight,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: s,
-        style: TextStyle(fontSize: size, color: color),
+        style: TextStyle(fontSize: size, color: color, fontWeight: weight),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
