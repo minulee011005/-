@@ -36,13 +36,62 @@ class ChordSheetView extends StatelessWidget {
       height: 1.3,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final line in lines)
-          switch (line) {
-            BlankLine() => SizedBox(height: fontSize * 0.8),
-            SectionLine(:final label) => Padding(
+    Widget segmentsWrap(
+      List<ChordSegment> segments, {
+      List<int> gaps = const [],
+    }) {
+      final hasAnyChord = segments.any((s) => s.chord != null);
+      final hasAnyLyric = segments.any((s) => s.lyric.trim().isNotEmpty);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.end,
+          runSpacing: 4,
+          children: [
+            for (var i = 0; i < segments.length; i++) ...[
+              // 원래 악보에서 줄이 바뀌던 자리: 조금 더 띄워서 구분해요.
+              if (gaps.contains(i)) SizedBox(width: fontSize * 0.9),
+              _Segment(
+                chord: segments[i].chord == null
+                    ? null
+                    : ChordTransposer.transposeChord(
+                        segments[i].chord!,
+                        semitones,
+                        useFlats: useFlats,
+                      ),
+                lyric: segments[i].lyric,
+                chordStyle: chordStyle,
+                diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
+                lyricStyle: lyricStyle,
+                hasAnyChord: hasAnyChord,
+                hasAnyLyric: hasAnyLyric,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    final children = <Widget>[];
+    // 빈 줄 사이(한 문단)의 가사 줄들은 이어 붙여서, 화면 폭에 맞게 흘러가게 해요.
+    // 코드만 있는 줄(전주 등)은 따로 둬요.
+    var block = <ChordSegment>[];
+    var gaps = <int>[];
+    void flush() {
+      if (block.isNotEmpty) children.add(segmentsWrap(block, gaps: gaps));
+      block = <ChordSegment>[];
+      gaps = <int>[];
+    }
+
+    for (final line in lines) {
+      switch (line) {
+        case BlankLine():
+          flush();
+          children.add(SizedBox(height: fontSize * 0.8));
+        case SectionLine(:final label):
+          flush();
+          children.add(
+            Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -63,34 +112,23 @@ class ChordSheetView extends StatelessWidget {
                 ),
               ),
             ),
-            LyricLine(:final segments) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  for (final seg in segments)
-                    _Segment(
-                      chord: seg.chord == null
-                          ? null
-                          : ChordTransposer.transposeChord(
-                              seg.chord!,
-                              semitones,
-                              useFlats: useFlats,
-                            ),
-                      lyric: seg.lyric,
-                      chordStyle: chordStyle,
-                      diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
-                      lyricStyle: lyricStyle,
-                      hasAnyChord: segments.any((s) => s.chord != null),
-                      hasAnyLyric: segments.any(
-                        (s) => s.lyric.trim().isNotEmpty,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          },
-      ],
+          );
+        case LyricLine(:final segments):
+          final hasLyric = segments.any((s) => s.lyric.trim().isNotEmpty);
+          if (!hasLyric) {
+            flush();
+            children.add(segmentsWrap(segments));
+          } else {
+            if (block.isNotEmpty) gaps.add(block.length);
+            block.addAll(segments);
+          }
+      }
+    }
+    flush();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
