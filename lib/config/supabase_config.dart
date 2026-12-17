@@ -4,10 +4,13 @@
 /// Supabase의 보안 규칙(supabase/setup.sql)이 관리자 계정에만 줘요.
 /// 빌드할 때 `--dart-define=SUPABASE_URL=...`로 바꿔 넣을 수도 있어요.
 class SupabaseConfig {
-  static const url = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+  static const url = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://zrncjzmwtbvxnabbjyis.supabase.co',
+  );
   static const publishableKey = String.fromEnvironment(
     'SUPABASE_KEY',
-    defaultValue: '',
+    defaultValue: 'sb_publishable__btm7S2iWUgJCLZrIAFnAA_5cBqFsZA',
   );
 
   /// 연결 정보가 들어 있으면 Supabase를 써요.
