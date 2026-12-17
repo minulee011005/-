@@ -1,10 +1,32 @@
 /// 코드 이름을 반음 단위로 올리고 내리는 도구.
 class ChordTransposer {
   static const _sharpNames = [
-    'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'
+    'C',
+    'C#',
+    'D',
+    'D#',
+    'E',
+    'F',
+    'F#',
+    'G',
+    'G#',
+    'A',
+    'A#',
+    'B',
   ];
   static const _flatNames = [
-    'C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'
+    'C',
+    'Db',
+    'D',
+    'Eb',
+    'E',
+    'F',
+    'Gb',
+    'G',
+    'Ab',
+    'A',
+    'Bb',
+    'B',
   ];
 
   /// 플랫(b)으로 적는 게 자연스러운 키들.
@@ -44,22 +66,39 @@ class ChordTransposer {
 
   /// 코드 하나를 [semitones]만큼 옮겨요.
   /// 'G7', 'F#m7b5', 'C/E' 같은 코드도 처리해요. 코드가 아니면 그대로 돌려줘요.
-  static String transposeChord(String chord, int semitones,
-      {bool useFlats = false}) {
+  static String transposeChord(
+    String chord,
+    int semitones, {
+    bool useFlats = false,
+  }) {
     if (semitones % 12 == 0) return chord;
     // 'F(Dm7)' 처럼 괄호 안에 다른 코드가 있으면 둘 다 옮겨요.
     final paren = RegExp(r'^(.+)\((.+)\)$').firstMatch(chord);
     if (paren != null) {
-      final outer = transposeChord(paren.group(1)!, semitones, useFlats: useFlats);
-      final inner = transposeChord(paren.group(2)!, semitones, useFlats: useFlats);
+      final outer = transposeChord(
+        paren.group(1)!,
+        semitones,
+        useFlats: useFlats,
+      );
+      final inner = transposeChord(
+        paren.group(2)!,
+        semitones,
+        useFlats: useFlats,
+      );
       return '$outer($inner)';
     }
     final slash = chord.indexOf('/');
     if (slash > 0) {
-      final main = transposeChord(chord.substring(0, slash), semitones,
-          useFlats: useFlats);
-      final bass = transposeChord(chord.substring(slash + 1), semitones,
-          useFlats: useFlats);
+      final main = transposeChord(
+        chord.substring(0, slash),
+        semitones,
+        useFlats: useFlats,
+      );
+      final bass = transposeChord(
+        chord.substring(slash + 1),
+        semitones,
+        useFlats: useFlats,
+      );
       return '$main/$bass';
     }
     final m = _rootPattern.firstMatch(chord);

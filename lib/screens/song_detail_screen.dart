@@ -7,6 +7,7 @@ import '../chord/chord_transposer.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../widgets/chord_sheet_view.dart';
+import 'song_editor_screen.dart';
 
 /// 곡 하나의 코드 악보 화면.
 /// 키 바꾸기, 카포, 글자 크기, 자동 스크롤을 할 수 있어요.
@@ -25,8 +26,11 @@ class SongDetailScreen extends StatefulWidget {
 }
 
 class _SongDetailScreenState extends State<SongDetailScreen> {
-  late final Song _song = widget.song;
-  late final List<SheetLine> _lines = ChordSheetParser.parse(_song.sheet);
+  late Song _song = widget.song;
+  late List<SheetLine> _lines = ChordSheetParser.parse(_song.sheet);
+
+  /// 가사를 나중에 넣기로 한 곡만 예외로 편집할 수 있어요.
+  static const _editableIds = {'noraebang'};
   final _scrollController = ScrollController();
 
   int _transpose = 0; // 원래 키에서 몇 반음 올렸는지 (-6 ~ +6)
@@ -76,6 +80,21 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     });
   }
 
+  Future<void> _edit() async {
+    final updated = await Navigator.of(context).push<Song>(
+      MaterialPageRoute(
+        builder: (_) =>
+            SongEditorScreen(song: _song, repository: widget.repository),
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _song = updated;
+      _lines = ChordSheetParser.parse(updated.sheet);
+      _capo = updated.capo;
+    });
+  }
+
   String _signed(int n) => n > 0 ? '+$n' : '$n';
 
   @override
@@ -94,6 +113,12 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         // 제목은 본문 위에 크게 보여 주고, 앱바에는 버튼만
         titleSpacing: 0,
         actions: [
+          if (_editableIds.contains(_song.id))
+            IconButton(
+              tooltip: '가사 넣기',
+              icon: const Icon(Icons.edit_note),
+              onPressed: _edit,
+            ),
           _DiagramToggle(
             on: _showDiagrams,
             onTap: () => setState(() => _showDiagrams = !_showDiagrams),

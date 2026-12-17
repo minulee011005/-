@@ -4,8 +4,12 @@ import '../chord/chord_shapes.dart';
 
 /// 기타 코드 운지 그림 (세로 6줄, 가로 프렛).
 class ChordDiagram extends StatelessWidget {
-  const ChordDiagram(
-      {super.key, required this.chord, this.width = 64, this.showName = true});
+  const ChordDiagram({
+    super.key,
+    required this.chord,
+    this.width = 64,
+    this.showName = true,
+  });
 
   final String chord;
   final double width;
@@ -22,11 +26,14 @@ class ChordDiagram extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showName) ...[
-          Text(chord,
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: width * 0.22,
-                  color: scheme.primary)),
+          Text(
+            chord,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: width * 0.22,
+              color: scheme.primary,
+            ),
+          ),
           SizedBox(height: width * 0.04),
         ],
         SizedBox(
@@ -34,11 +41,15 @@ class ChordDiagram extends StatelessWidget {
           height: height,
           child: shape == null
               ? Center(
-                  child: Text('운지\n준비 중',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: width * 0.15,
-                          color: scheme.onSurfaceVariant)))
+                  child: Text(
+                    '운지\n준비 중',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: width * 0.15,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
               : CustomPaint(
                   painter: _DiagramPainter(
                     shape: shape,
@@ -66,8 +77,12 @@ class _DiagramPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final pressed = shape.frets.where((f) => f > 0);
-    final maxFret = pressed.isEmpty ? 0 : pressed.reduce((a, b) => a > b ? a : b);
-    final minFret = pressed.isEmpty ? 1 : pressed.reduce((a, b) => a < b ? a : b);
+    final maxFret = pressed.isEmpty
+        ? 0
+        : pressed.reduce((a, b) => a > b ? a : b);
+    final minFret = pressed.isEmpty
+        ? 1
+        : pressed.reduce((a, b) => a < b ? a : b);
     final startFret = maxFret <= _fretCount ? 1 : minFret;
 
     final left = size.width * 0.14;
@@ -84,13 +99,14 @@ class _DiagramPainter extends CustomPainter {
     for (var i = 0; i <= _fretCount; i++) {
       final x = left + fretGap * i;
       canvas.drawLine(
-          Offset(x, top),
-          Offset(x, bottom),
-          i == 0 && startFret == 1
-              ? (Paint()
+        Offset(x, top),
+        Offset(x, bottom),
+        i == 0 && startFret == 1
+            ? (Paint()
                 ..color = ink
                 ..strokeWidth = 3.5)
-              : line);
+            : line,
+      );
     }
     // 줄(가로줄). 위가 1번줄.
     double yOf(int stringIndex) => top + stringGap * (5 - stringIndex);
@@ -99,9 +115,13 @@ class _DiagramPainter extends CustomPainter {
     }
     // 시작 프렛 번호 (아래쪽)
     if (startFret > 1) {
-      _text(canvas, '${startFret}fr',
-          Offset(left + fretGap / 2, bottom + (size.height - bottom) / 2),
-          size.height * 0.16, ink);
+      _text(
+        canvas,
+        '${startFret}fr',
+        Offset(left + fretGap / 2, bottom + (size.height - bottom) / 2),
+        size.height * 0.16,
+        ink,
+      );
     }
 
     final dotPaint = Paint()..color = dot;
@@ -112,13 +132,18 @@ class _DiagramPainter extends CustomPainter {
     if (barre != null) {
       final strings = [
         for (var s = 0; s < 6; s++)
-          if (shape.frets[s] == barre) s
+          if (shape.frets[s] == barre) s,
       ];
       if (strings.length >= 2) {
         final x = left + fretGap * (barre - startFret + 0.5);
         canvas.drawRRect(
-          RRect.fromLTRBR(x - r, yOf(strings.last) - r, x + r,
-              yOf(strings.first) + r, Radius.circular(r)),
+          RRect.fromLTRBR(
+            x - r,
+            yOf(strings.last) - r,
+            x + r,
+            yOf(strings.first) + r,
+            Radius.circular(r),
+          ),
           dotPaint,
         );
       }
@@ -131,12 +156,13 @@ class _DiagramPainter extends CustomPainter {
         _text(canvas, '×', Offset(left * 0.45, y), stringGap * 1.1, ink);
       } else if (f == 0) {
         canvas.drawCircle(
-            Offset(left * 0.45, y),
-            r * 0.75,
-            Paint()
-              ..color = ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.2);
+          Offset(left * 0.45, y),
+          r * 0.75,
+          Paint()
+            ..color = ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
       } else {
         final x = left + fretGap * (f - startFret + 0.5);
         canvas.drawCircle(Offset(x, y), r, dotPaint);
@@ -146,7 +172,10 @@ class _DiagramPainter extends CustomPainter {
 
   void _text(Canvas canvas, String s, Offset center, double size, Color color) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(fontSize: size, color: color)),
+      text: TextSpan(
+        text: s,
+        style: TextStyle(fontSize: size, color: color),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
@@ -169,9 +198,11 @@ void showChordDiagramSheet(BuildContext context, String chord) {
         children: [
           ChordDiagram(chord: chord, width: 170),
           const SizedBox(height: 12),
-          const Text('왼쪽이 헤드(너트) 쪽, 위가 1번줄(가는 줄)이에요\n● 누르는 곳   ○ 그냥 치는 줄   × 치지 않는 줄',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13)),
+          const Text(
+            '왼쪽이 헤드(너트) 쪽, 위가 1번줄(가는 줄)이에요\n● 누르는 곳   ○ 그냥 치는 줄   × 치지 않는 줄',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13),
+          ),
         ],
       ),
     ),

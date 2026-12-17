@@ -133,7 +133,9 @@ class ChordShapes {
   /// 분수 코드면 베이스 음 번호, 아니면 null.
   static int? _bass(String chord) {
     final parts = _plain(chord).split('/');
-    return parts.length == 2 ? ChordTransposer.noteIndex(parts[1].trim()) : null;
+    return parts.length == 2
+        ? ChordTransposer.noteIndex(parts[1].trim())
+        : null;
   }
 
   static String? _key(String chord) {
@@ -169,7 +171,8 @@ class ChordShapes {
 
   static ChordShape _barre(List<int> rel, int fret) {
     if (fret == 0) fret = 12;
-    return ChordShape([for (final r in rel) r < 0 ? -1 : r + fret],
-        barre: fret);
+    return ChordShape([
+      for (final r in rel) r < 0 ? -1 : r + fret,
+    ], barre: fret);
   }
 }

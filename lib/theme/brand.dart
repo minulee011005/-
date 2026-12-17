@@ -68,12 +68,13 @@ class _SoundholePainter extends CustomPainter {
     final r = size.width / 2;
     canvas.drawCircle(c, r, Paint()..color = Brand.orange);
     canvas.drawCircle(
-        c,
-        r * 0.68,
-        Paint()
-          ..color = Brand.cream
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = r * 0.14);
+      c,
+      r * 0.68,
+      Paint()
+        ..color = Brand.cream
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.14,
+    );
     canvas.drawCircle(c, r * 0.58, Paint()..color = Brand.brown);
     final string = Paint()
       ..color = Brand.cream.withValues(alpha: 0.9)
@@ -103,8 +104,14 @@ class Slogan extends StatelessWidget {
         style: TextStyle(fontSize: fontSize, color: scheme.onSurfaceVariant),
         children: [
           for (final (text, key) in const [
-            ('여', true), ('섯 개의 ', false), ('줄', true), ('로 ', false),
-            ('인', true), ('생을 ', false), ('노', true), ('래하다', false),
+            ('여', true),
+            ('섯 개의 ', false),
+            ('줄', true),
+            ('로 ', false),
+            ('인', true),
+            ('생을 ', false),
+            ('노', true),
+            ('래하다', false),
           ])
             TextSpan(
               text: text,
@@ -112,7 +119,8 @@ class Slogan extends StatelessWidget {
                   ? TextStyle(
                       color: scheme.primary,
                       fontWeight: FontWeight.bold,
-                      fontSize: fontSize + 1)
+                      fontSize: fontSize + 1,
+                    )
                   : null,
             ),
         ],

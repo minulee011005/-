@@ -52,7 +52,8 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       sheet: EditLine.join(_lines),
       capo: _capo,
       tuning: base?.tuning ?? 0,
-      note: base?.note,
+      // '가사를 넣어 달라'는 안내는 가사를 넣으면 필요 없어요.
+      note: (base?.note?.contains('가사는 직접 입력') ?? false) ? null : base?.note,
     );
     final kept = await widget.repository.saveSong(song);
     if (!mounted) return;

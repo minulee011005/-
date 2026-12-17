@@ -14,8 +14,9 @@ class EditLine {
     this.blank = false,
     this.section,
   }) : chords = chords ?? [],
-       positions = positions ??
-            List<int?>.filled(chords?.length ?? 0, null, growable: true);
+       positions =
+           positions ??
+           List<int?>.filled(chords?.length ?? 0, null, growable: true);
 
   /// 빈 줄(문단 구분).
   EditLine.blank() : this(blank: true);
