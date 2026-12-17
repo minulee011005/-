@@ -67,7 +67,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
           title: const Text('저장에 실패했어요'),
           content: const Text(
             '온라인 저장 공간에 저장되지 않았어요. 입력한 내용은 이 화면에 그대로 있어요.\n'
-            '인터넷 연결과 Claude 로그인 상태를 확인하고 다시 시도해 주세요.',
+            '인터넷 연결과 관리자 로그인 상태를 확인하고 다시 시도해 주세요.',
           ),
           actions: [
             TextButton(

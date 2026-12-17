@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
+import '../data/admin_auth.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../widgets/chord_sheet_view.dart';
@@ -114,7 +115,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         // 제목은 본문 위에 크게 보여 주고, 앱바에는 버튼만
         titleSpacing: 0,
         actions: [
-          if (_needsLyrics)
+          if (_needsLyrics && AdminAuth.canEdit.value)
             IconButton(
               tooltip: '가사 넣기',
               icon: const Icon(Icons.edit_note),

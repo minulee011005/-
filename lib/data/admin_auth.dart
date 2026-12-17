@@ -1,0 +1,53 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// 곡 등록 권한(관리자 로그인).
+///
+/// Supabase를 쓰면 관리자로 로그인했을 때만 곡을 등록·수정할 수 있어요.
+/// Supabase를 안 쓰는 경우(테스트, 휴대폰에만 저장)는 예전처럼 항상 가능해요.
+class AdminAuth {
+  AdminAuth._();
+
+  /// 지금 곡을 등록·수정할 수 있는지.
+  static final canEdit = ValueNotifier<bool>(true);
+
+  static bool _online = false;
+
+  /// Supabase가 켜졌는지 (로그인 버튼을 보여줄지).
+  static bool get online => _online;
+
+  /// Supabase를 켠 뒤 한 번 불러요.
+  static void attach() {
+    _online = true;
+    final auth = Supabase.instance.client.auth;
+    canEdit.value = auth.currentSession != null;
+    auth.onAuthStateChange.listen((s) {
+      canEdit.value = s.session != null;
+    });
+  }
+
+  /// 로그인. 실패하면 이유를 돌려줘요 (성공하면 null).
+  static Future<String?> signIn(String email, String password) async {
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
+      return null;
+    } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('invalid')) {
+        return '이메일이나 비밀번호가 맞지 않아요.';
+      }
+      return e.message;
+    } catch (_) {
+      return '인터넷 연결을 확인해 주세요.';
+    }
+  }
+
+  static Future<void> signOut() async {
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (_) {}
+    canEdit.value = false;
+  }
+}
