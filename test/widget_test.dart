@@ -2,8 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:korean_chord_app/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('곡 목록이 보이고, 누르면 악보가 열리고, 키를 올릴 수 있다',
       (tester) async {
     await tester.pumpWidget(const ChordApp());
@@ -65,5 +68,20 @@ void main() {
     await tester.tap(find.byTooltip('운지표 보이기'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('운지표 숨기기'), findsOneWidget);
+  });
+
+  testWidgets('곡 편집 화면에서 저장하면 악보에 반영된다', (tester) async {
+    await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('도라지 타령'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('곡 편집'));
+    await tester.pumpAndSettle();
+    expect(find.text('곡 편집'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, '곡 제목'), '편집한 제목');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.text('편집한 제목'), findsOneWidget);
   });
 }

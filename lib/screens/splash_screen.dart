@@ -22,21 +22,24 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final _fade = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 700))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..forward();
 
   @override
   void initState() {
     super.initState();
     Future.delayed(widget.duration, () {
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, _, _) =>
-            SongListScreen(repository: widget.repository),
-        transitionsBuilder: (_, anim, _, child) =>
-            FadeTransition(opacity: anim, child: child),
-      ));
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 500),
+          pageBuilder: (_, _, _) =>
+              SongListScreen(repository: widget.repository),
+          transitionsBuilder: (_, anim, _, child) =>
+              FadeTransition(opacity: anim, child: child),
+        ),
+      );
     });
   }
 
@@ -57,11 +60,14 @@ class _SplashScreenState extends State<SplashScreen>
             children: [
               const BrandLogo(width: 200),
               const SizedBox(height: 28),
-              const Text('여주린노',
-                  style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      color: Brand.brown)),
+              const Text(
+                '여주린노',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: Brand.brown,
+                ),
+              ),
               const SizedBox(height: 10),
               const Slogan(fontSize: 16),
             ],

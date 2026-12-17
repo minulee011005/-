@@ -38,4 +38,45 @@ class Song {
 
   /// 연주 팁 같은 짧은 메모 (선택).
   final String? note;
+
+  Song copyWith({
+    String? title,
+    String? artist,
+    String? originalKey,
+    String? sheet,
+    int? capo,
+    int? tuning,
+    String? note,
+  }) => Song(
+    id: id,
+    title: title ?? this.title,
+    artist: artist ?? this.artist,
+    originalKey: originalKey ?? this.originalKey,
+    sheet: sheet ?? this.sheet,
+    capo: capo ?? this.capo,
+    tuning: tuning ?? this.tuning,
+    note: note ?? this.note,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'originalKey': originalKey,
+    'sheet': sheet,
+    'capo': capo,
+    'tuning': tuning,
+    'note': note,
+  };
+
+  factory Song.fromJson(Map<String, Object?> j) => Song(
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    artist: j['artist'] as String? ?? '',
+    originalKey: j['originalKey'] as String? ?? 'C',
+    sheet: j['sheet'] as String? ?? '',
+    capo: (j['capo'] as num?)?.toInt() ?? 0,
+    tuning: (j['tuning'] as num?)?.toInt() ?? 0,
+    note: j['note'] as String?,
+  );
 }

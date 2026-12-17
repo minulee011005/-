@@ -1,21 +1,67 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/song.dart';
 import 'sample_songs.dart';
 
-/// 곡 목록을 가져오는 곳.
+/// 곡 목록을 가져오고 저장하는 곳.
 ///
-/// 지금은 앱 안에 들어 있는 예시 곡을 쓰고,
-/// 다음 단계에서 Supabase(온라인 데이터베이스)에서 가져오는 버전으로 바꿀 예정이에요.
+/// 지금은 앱 안에 들어 있는 곡 + 휴대폰에 저장한 곡(직접 편집/추가한 곡)을 써요.
+/// 나중에 Supabase(온라인 데이터베이스) 버전으로 바꿀 수 있어요.
 abstract class SongRepository {
   Future<List<Song>> fetchSongs();
+
+  /// 곡을 저장해요. 같은 id가 있으면 덮어써요.
+  Future<void> saveSong(Song song);
 }
 
 class LocalSongRepository implements SongRepository {
   const LocalSongRepository();
 
+  static const _key = 'user_songs_v1';
+
+  /// 저장소를 못 쓰는 환경(테스트 등)에서도 앱을 켜 둔 동안은 유지되게.
+  static final Map<String, Song> _memory = {};
+  static bool _loaded = false;
+
+  Future<void> _load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      if (raw == null) return;
+      for (final j in jsonDecode(raw) as List) {
+        final song = Song.fromJson((j as Map).cast<String, Object?>());
+        _memory.putIfAbsent(song.id, () => song);
+      }
+    } catch (_) {
+      // 저장소를 못 쓰면 앱 안의 곡만 보여줘요.
+    }
+  }
+
   @override
   Future<List<Song>> fetchSongs() async {
-    final songs = [...sampleSongs];
+    await _load();
+    final byId = {for (final s in sampleSongs) s.id: s, ..._memory};
+    final songs = byId.values.toList();
     songs.sort((a, b) => a.title.compareTo(b.title));
     return songs;
+  }
+
+  @override
+  Future<void> saveSong(Song song) async {
+    await _load();
+    _memory[song.id] = song;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _key,
+        jsonEncode([for (final s in _memory.values) s.toJson()]),
+      );
+    } catch (_) {
+      // 저장소를 못 쓰면 앱을 켜 둔 동안만 유지돼요.
+    }
   }
 }

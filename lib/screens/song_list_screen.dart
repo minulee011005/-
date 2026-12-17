@@ -5,6 +5,7 @@ import '../models/song.dart';
 import '../theme/brand.dart';
 import '../utils/hangul_search.dart';
 import 'song_detail_screen.dart';
+import 'song_editor_screen.dart';
 
 /// 첫 화면: 곡 목록 + 검색.
 class SongListScreen extends StatefulWidget {
@@ -17,7 +18,10 @@ class SongListScreen extends StatefulWidget {
 }
 
 class _SongListScreenState extends State<SongListScreen> {
-  late final Future<List<Song>> _songsFuture = widget.repository.fetchSongs();
+  late Future<List<Song>> _songsFuture = widget.repository.fetchSongs();
+
+  void _reload() =>
+      setState(() => _songsFuture = widget.repository.fetchSongs());
   final _searchController = TextEditingController();
   String _query = '';
 
@@ -30,9 +34,11 @@ class _SongListScreenState extends State<SongListScreen> {
   List<Song> _filter(List<Song> songs) {
     if (_query.trim().isEmpty) return songs;
     return songs
-        .where((s) =>
-            HangulSearch.matches(s.title, _query) ||
-            HangulSearch.matches(s.artist, _query))
+        .where(
+          (s) =>
+              HangulSearch.matches(s.title, _query) ||
+              HangulSearch.matches(s.artist, _query),
+        )
         .toList();
   }
 
@@ -43,18 +49,36 @@ class _SongListScreenState extends State<SongListScreen> {
       appBar: AppBar(
         toolbarHeight: 72,
         titleSpacing: 12,
-        title: Row(children: [
-          const BrandLogo(width: 58),
-          const SizedBox(width: 12),
-          Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            const Text('여주린노',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
-            const Slogan(),
+            const BrandLogo(width: 58),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '여주린노',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
+                  ),
+                  const Slogan(),
+                ],
+              ),
+            ),
           ],
-        )),
-        ]),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final added = await Navigator.of(context).push<Song>(
+            MaterialPageRoute(
+              builder: (_) => SongEditorScreen(repository: widget.repository),
+            ),
+          );
+          if (added != null) _reload();
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('새 곡'),
       ),
       body: Column(
         children: [
@@ -76,8 +100,7 @@ class _SongListScreenState extends State<SongListScreen> {
                   ),
               ],
               elevation: const WidgetStatePropertyAll(0),
-              backgroundColor:
-                  const WidgetStatePropertyAll(Color(0xFFFBEBDD)),
+              backgroundColor: const WidgetStatePropertyAll(Color(0xFFFBEBDD)),
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
@@ -89,20 +112,28 @@ class _SongListScreenState extends State<SongListScreen> {
                   return const Center(child: BrandLogo(width: 120));
                 }
                 if (snapshot.hasError) {
-                  return Center(child: Text('곡을 불러오지 못했어요.\n${snapshot.error}'));
+                  return Center(
+                    child: Text('곡을 불러오지 못했어요.\n${snapshot.error}'),
+                  );
                 }
                 final songs = _filter(snapshot.data ?? const []);
                 if (songs.isEmpty) {
                   return Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Opacity(opacity: 0.35, child: BrandLogo(width: 140)),
-                      const SizedBox(height: 16),
-                      Text('검색 결과가 없어요.',
-                          style: TextStyle(color: scheme.onSurfaceVariant)),
-                    ]),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Opacity(opacity: 0.35, child: BrandLogo(width: 140)),
+                        const SizedBox(height: 16),
+                        Text(
+                          '검색 결과가 없어요.',
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   );
                 }
                 return ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 88),
                   itemCount: songs.length,
                   separatorBuilder: (_, _) =>
                       const Divider(height: 1, indent: 16, endIndent: 16),
@@ -110,27 +141,42 @@ class _SongListScreenState extends State<SongListScreen> {
                     final song = songs[i];
                     return ListTile(
                       leading: const SoundholeBadge(),
-                      title: Text(song.title,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 17)),
+                      title: Text(
+                        song.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                        ),
+                      ),
                       subtitle: Text(song.artist),
                       trailing: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: scheme.primaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                            'Key ${song.soundingKey}',
-                            style: TextStyle(
-                                color: scheme.onPrimaryContainer,
-                                fontWeight: FontWeight.bold)),
+                          'Key ${song.soundingKey}',
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => SongDetailScreen(song: song)),
-                      ),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => SongDetailScreen(
+                              song: song,
+                              repository: widget.repository,
+                            ),
+                          ),
+                        );
+                        _reload();
+                      },
                     );
                   },
                 );
