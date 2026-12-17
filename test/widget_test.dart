@@ -23,11 +23,11 @@ void main() {
 
     await tester.tap(find.text('도라지 타령'));
     await tester.pumpAndSettle();
-    expect(find.text('키 C (원키)'), findsOneWidget);
+    expect(find.text('키 C (원키) · 카포 없음'), findsOneWidget);
 
     await tester.tap(find.byTooltip('키 올리기'));
     await tester.pumpAndSettle();
-    expect(find.text('키 Db (원키 C, +1)'), findsOneWidget);
+    expect(find.text('키 Db (원키 C, +1) · 카포 없음'), findsOneWidget);
     expect(find.text('Db'), findsWidgets);
   });
 
