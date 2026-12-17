@@ -20,8 +20,13 @@ class SongListScreen extends StatefulWidget {
 class _SongListScreenState extends State<SongListScreen> {
   late Future<List<Song>> _songsFuture = widget.repository.fetchSongs();
 
-  void _reload() =>
-      setState(() => _songsFuture = widget.repository.fetchSongs());
+  void _reload() {
+    final next = widget.repository.fetchSongs();
+    setState(() {
+      _songsFuture = next;
+    });
+  }
+
   final _searchController = TextEditingController();
   String _query = '';
 
