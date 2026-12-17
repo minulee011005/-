@@ -139,13 +139,6 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                Text(
-                  '키 ${KeyDetector.detect(EditLine.join(_lines))} (코드 보고 자동으로 찾아요)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: scheme.primary,
-                  ),
-                ),
                 const Spacer(),
                 const Text('카포'),
                 IconButton(
