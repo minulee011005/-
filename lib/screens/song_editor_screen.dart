@@ -55,27 +55,37 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       // '가사를 넣어 달라'는 안내는 가사를 넣으면 필요 없어요.
       note: (base?.note?.contains('가사는 직접 입력') ?? false) ? null : base?.note,
     );
-    final kept = await widget.repository.saveSong(song);
-    if (!mounted) return;
-    if (!kept) {
-      await showDialog<void>(
+    // 저장 공간에 들어간 걸 확인할 때까지는 이 화면을 닫지 않아요 (입력한 내용 보호).
+    while (true) {
+      final kept = await widget.repository.saveSong(song);
+      if (!mounted) return;
+      if (kept) break;
+      final retry = await showDialog<bool>(
         context: context,
+        barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('임시로만 저장됐어요'),
+          title: const Text('저장에 실패했어요'),
           content: const Text(
-            '지금 화면에서는 곡을 오래 보관할 수 없어서, '
-            '새로고침하거나 창을 닫으면 사라져요.\n'
-            'Claude에 로그인한 상태에서, 등록 권한이 있는 계정으로 열어 주세요.',
+            '온라인 저장 공간에 저장되지 않았어요. 입력한 내용은 이 화면에 그대로 있어요.\n'
+            '인터넷 연결과 Claude 로그인 상태를 확인하고 다시 시도해 주세요.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('확인'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('화면으로 돌아가기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('다시 시도'),
             ),
           ],
         ),
       );
       if (!mounted) return;
+      if (retry != true) {
+        setState(() => _saving = false);
+        return;
+      }
     }
     Navigator.of(context).pop(song);
   }

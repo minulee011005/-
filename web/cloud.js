@@ -62,8 +62,17 @@ window.yjCloud = (function () {
       var body = JSON.parse(json);
       for (var i = 0; i < 2; i++) {
         try {
-          await db.doc('songs/' + id).set(body);
-          return 'ok';
+          var ref = db.doc('songs/' + id);
+          await ref.set(body);
+          // 진짜로 들어갔는지 다시 읽어서 확인해요.
+          var snap = await ref.get();
+          var got = snap.exists ? snap.data() : null;
+          if (got && got.sheet === body.sheet && got.title === body.title &&
+              got.capo === body.capo) {
+            return 'ok';
+          }
+          if (i === 1) return 'mismatch';
+          continue;
         } catch (e) {
           var code = (e && e.code) || 'error';
           if (code !== 'unavailable' || i === 1) return code;

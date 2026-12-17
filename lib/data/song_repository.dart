@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/song.dart';
@@ -68,18 +69,16 @@ class LocalSongRepository implements SongRepository {
   Future<bool> saveSong(Song song) async {
     await _load();
     _memory[song.id] = song;
-    var kept = await CloudStore.save(song.id, song.toJson());
+    // 웹 미리보기에서는 온라인 저장 공간에 들어가야만 저장 성공이에요.
+    if (kIsWeb) return CloudStore.save(song.id, song.toJson());
     try {
       final prefs = await SharedPreferences.getInstance();
-      kept =
-          await prefs.setString(
-            _key,
-            jsonEncode([for (final s in _memory.values) s.toJson()]),
-          ) ||
-          kept;
+      return await prefs.setString(
+        _key,
+        jsonEncode([for (final s in _memory.values) s.toJson()]),
+      );
     } catch (_) {
-      // 저장소를 못 쓰면 앱을 켜 둔 동안만 유지돼요.
+      return false;
     }
-    return kept;
   }
 }
