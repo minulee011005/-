@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/admin_auth.dart';
 import '../data/cloud/cloud_store.dart';
+import '../data/song_events.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../theme/brand.dart';
@@ -35,6 +37,11 @@ class _SongListScreenState extends State<SongListScreen> {
     CloudStore.listen(() {
       if (mounted) _reload();
     });
+    SongEvents.changed.addListener(_onSongsChanged);
+  }
+
+  void _onSongsChanged() {
+    if (mounted) _reload();
   }
 
   final _searchController = TextEditingController();
@@ -42,6 +49,7 @@ class _SongListScreenState extends State<SongListScreen> {
 
   @override
   void dispose() {
+    SongEvents.changed.removeListener(_onSongsChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -55,6 +63,34 @@ class _SongListScreenState extends State<SongListScreen> {
               HangulSearch.matches(s.artist, _query),
         )
         .toList();
+  }
+
+  Future<void> _showSignIn() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const _AdminSignInDialog(),
+    );
+  }
+
+  Future<void> _confirmSignOut() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('관리자 로그아웃'),
+        content: const Text('로그아웃하면 곡 등록 버튼이 사라져요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('로그아웃'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await AdminAuth.signOut();
   }
 
   @override
@@ -82,18 +118,39 @@ class _SongListScreenState extends State<SongListScreen> {
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final added = await Navigator.of(context).push<Song>(
-            MaterialPageRoute(
-              builder: (_) => SongEditorScreen(repository: widget.repository),
+        actions: [
+          if (AdminAuth.online)
+            ValueListenableBuilder<bool>(
+              valueListenable: AdminAuth.canEdit,
+              builder: (context, canEdit, _) => IconButton(
+                tooltip: canEdit ? '관리자 로그아웃' : '관리자 로그인',
+                icon: Icon(
+                  canEdit ? Icons.lock_open : Icons.lock_outline,
+                  color: canEdit ? scheme.primary : scheme.outline,
+                ),
+                onPressed: canEdit ? _confirmSignOut : _showSignIn,
+              ),
             ),
-          );
-          if (added != null) _reload();
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('새 곡'),
+          const SizedBox(width: 4),
+        ],
+      ),
+      floatingActionButton: ValueListenableBuilder<bool>(
+        valueListenable: AdminAuth.canEdit,
+        builder: (context, canEdit, _) => !canEdit
+            ? const SizedBox.shrink()
+            : FloatingActionButton.extended(
+                onPressed: () async {
+                  final added = await Navigator.of(context).push<Song>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          SongEditorScreen(repository: widget.repository),
+                    ),
+                  );
+                  if (added != null) _reload();
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('새 곡'),
+              ),
       ),
       body: Column(
         children: [
@@ -200,6 +257,89 @@ class _SongListScreenState extends State<SongListScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 관리자(곡 등록하는 사람) 로그인 창.
+class _AdminSignInDialog extends StatefulWidget {
+  const _AdminSignInDialog();
+
+  @override
+  State<_AdminSignInDialog> createState() => _AdminSignInDialogState();
+}
+
+class _AdminSignInDialogState extends State<_AdminSignInDialog> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await AdminAuth.signIn(_email.text, _password.text);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('관리자 로그인'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('곡을 등록하는 사람만 로그인해요. 곡 보기는 로그인 없이 돼요.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            decoration: const InputDecoration(labelText: '이메일'),
+          ),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            autofillHints: const [AutofillHints.password],
+            decoration: const InputDecoration(labelText: '비밀번호'),
+            onSubmitted: (_) => _busy ? null : _submit(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: Text(_busy ? '확인 중…' : '로그인'),
+        ),
+      ],
     );
   }
 }
