@@ -83,4 +83,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('내가 만든 노래'), findsOneWidget);
   });
+
+  testWidgets('줄 복사로 앞 줄의 가사와 코드를 아래에 붙인다', (tester) async {
+    await tester.pumpWidget(const ChordApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('새 곡'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, '코드 (띄어쓰기로 구분)'), 'G C');
+    await tester.enterText(
+        find.widgetWithText(TextField, '가사 (비우면 코드만 있는 줄)'), '반복 가사');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('줄 복사'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '반복 가사'), findsNWidgets(2));
+  });
 }

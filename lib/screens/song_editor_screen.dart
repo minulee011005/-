@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../chord/key_detector.dart';
 import '../chord/sheet_editing.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
@@ -22,9 +23,6 @@ class SongEditorScreen extends StatefulWidget {
 class _SongEditorScreenState extends State<SongEditorScreen> {
   late final _title = TextEditingController(text: widget.song?.title ?? '');
   late final _artist = TextEditingController(text: widget.song?.artist ?? '');
-  late final _key = TextEditingController(
-    text: widget.song?.originalKey ?? 'G',
-  );
   late int _capo = widget.song?.capo ?? 0;
   late final List<EditLine> _lines = widget.song == null
       ? [EditLine()]
@@ -35,7 +33,6 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
   void dispose() {
     _title.dispose();
     _artist.dispose();
-    _key.dispose();
     super.dispose();
   }
 
@@ -51,7 +48,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       id: base?.id ?? 'user-${DateTime.now().millisecondsSinceEpoch}',
       title: _title.text.trim(),
       artist: _artist.text.trim(),
-      originalKey: _key.text.trim().isEmpty ? 'C' : _key.text.trim(),
+      originalKey: KeyDetector.detect(EditLine.join(_lines)),
       sheet: EditLine.join(_lines),
       capo: _capo,
       tuning: base?.tuning ?? 0,
@@ -96,7 +93,6 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             line: line,
             onChanged: () => setState(() {}),
             onDelete: () => setState(() => _lines.removeAt(index)),
-            onInsertBelow: () => _insert(index + 1, EditLine()),
           );
         },
       ),
@@ -123,11 +119,11 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                SizedBox(
-                  width: 90,
-                  child: TextField(
-                    controller: _key,
-                    decoration: const InputDecoration(labelText: '코드 키'),
+                Text(
+                  '키 ${KeyDetector.detect(EditLine.join(_lines))} (코드 보고 자동으로 찾아요)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: scheme.primary,
                   ),
                 ),
                 const Spacer(),
@@ -159,6 +155,58 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
     );
   }
 
+  /// 앞에서 입력한 줄을 골라 가사와 코드를 그대로 맨 아래에 복사해요.
+  Future<void> _copyLine() async {
+    final choices = [
+      for (var i = 0; i < _lines.length; i++)
+        if (!_lines[i].blank && _lines[i].section == null) i,
+    ];
+    if (choices.isEmpty) return;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                '몇 번째 줄을 복사할까요?',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+            for (final i in choices)
+              ListTile(
+                leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
+                title: Text(
+                  _lines[i].hasLyric ? _lines[i].lyric : '(코드만 있는 줄)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  _lines[i].chordsText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => Navigator.of(context).pop(i),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final src = _lines[picked];
+    _insert(
+      _lines.length,
+      EditLine(
+        lyric: src.lyric,
+        chords: [...src.chords],
+        positions: [...src.positions],
+      ),
+    );
+  }
+
   Widget _addButtons() {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -175,6 +223,11 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             icon: const Icon(Icons.space_bar),
             label: const Text('빈 줄 추가'),
           ),
+          OutlinedButton.icon(
+            onPressed: _copyLine,
+            icon: const Icon(Icons.content_copy, size: 18),
+            label: const Text('줄 복사'),
+          ),
         ],
       ),
     );
@@ -189,14 +242,12 @@ class _LineCard extends StatefulWidget {
     required this.line,
     required this.onChanged,
     required this.onDelete,
-    required this.onInsertBelow,
   });
 
   final int number;
   final EditLine line;
   final VoidCallback onChanged;
   final VoidCallback onDelete;
-  final VoidCallback onInsertBelow;
 
   @override
   State<_LineCard> createState() => _LineCardState();
@@ -306,11 +357,6 @@ class _LineCardState extends State<_LineCard> {
                       widget.onChanged();
                     },
                   ),
-                ),
-                IconButton(
-                  tooltip: '아래에 줄 추가',
-                  onPressed: widget.onInsertBelow,
-                  icon: const Icon(Icons.playlist_add, size: 20),
                 ),
                 IconButton(
                   tooltip: '이 줄 지우기',
