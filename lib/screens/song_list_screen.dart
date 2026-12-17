@@ -119,6 +119,31 @@ class _SongListScreenState extends State<SongListScreen> {
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
+          FutureBuilder<List<Song>>(
+            future: _songsFuture,
+            builder: (context, snapshot) =>
+                snapshot.connectionState == ConnectionState.done &&
+                    LocalSongRepository.cloudUnavailable
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cloud_off, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '직접 등록한 곡을 불러오지 못했어요. Claude에 로그인한 상태로 열어 주세요.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           Expanded(
             child: FutureBuilder<List<Song>>(
               future: _songsFuture,

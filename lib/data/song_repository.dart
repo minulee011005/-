@@ -28,6 +28,9 @@ class LocalSongRepository implements SongRepository {
   static final Map<String, Song> _memory = {};
   static bool _loaded = false;
 
+  /// 웹에서 온라인 저장 공간을 읽지 못했으면 true (로그아웃 상태 등).
+  static bool cloudUnavailable = false;
+
   Future<void> _load() async {
     if (_loaded) return;
     _loaded = true;
@@ -47,6 +50,7 @@ class LocalSongRepository implements SongRepository {
   /// 웹 미리보기: 온라인에 저장된 곡을 매번 다시 확인해요 (온라인 쪽이 우선).
   Future<void> _mergeCloud() async {
     final cloud = await CloudStore.load();
+    cloudUnavailable = kIsWeb && cloud == null;
     for (final j in cloud ?? const []) {
       try {
         final song = Song.fromJson((j as Map).cast<String, Object?>());
