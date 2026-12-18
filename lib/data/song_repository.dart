@@ -17,6 +17,9 @@ abstract class SongRepository {
   /// 곡을 저장해요. 같은 id가 있으면 덮어써요.
   /// 앱을 다시 켜도 남도록 저장됐으면 true.
   Future<bool> saveSong(Song song);
+
+  /// 곡을 지워요. 지웠으면 true.
+  Future<bool> deleteSong(String id);
 }
 
 class LocalSongRepository implements SongRepository {
@@ -75,6 +78,21 @@ class LocalSongRepository implements SongRepository {
     _memory[song.id] = song;
     // 웹 미리보기에서는 온라인 저장 공간에 들어가야만 저장 성공이에요.
     if (kIsWeb) return CloudStore.save(song.id, song.toJson());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await prefs.setString(
+        _key,
+        jsonEncode([for (final s in _memory.values) s.toJson()]),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSong(String id) async {
+    await _load();
+    if (_memory.remove(id) == null) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(

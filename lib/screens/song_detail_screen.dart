@@ -82,6 +82,41 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     });
   }
 
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('곡을 삭제할까요?'),
+        content: Text('"${_song.title}"을(를) 지우면 되돌릴 수 없어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final deleted = await widget.repository.deleteSong(_song.id);
+    if (!mounted) return;
+    if (deleted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('"${_song.title}"을(를) 삭제했어요')));
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('삭제하지 못했어요. 관리자 로그인과 인터넷 연결을 확인해 주세요.')),
+      );
+    }
+  }
+
   Future<void> _edit() async {
     final updated = await Navigator.of(context).push<Song>(
       MaterialPageRoute(
@@ -115,12 +150,28 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         // 제목은 본문 위에 크게 보여 주고, 앱바에는 버튼만
         titleSpacing: 0,
         actions: [
-          if (_needsLyrics && AdminAuth.canEdit.value)
-            IconButton(
-              tooltip: '가사 넣기',
-              icon: const Icon(Icons.edit_note),
-              onPressed: _edit,
-            ),
+          // 관리자로 로그인하면 모든 곡을 고칠 수 있어요.
+          ValueListenableBuilder<bool>(
+            valueListenable: AdminAuth.canEdit,
+            builder: (context, canEdit, _) =>
+                canEdit && (AdminAuth.online || _needsLyrics)
+                ? IconButton(
+                    tooltip: _needsLyrics ? '가사 넣기' : '곡 고치기',
+                    icon: const Icon(Icons.edit_note),
+                    onPressed: _edit,
+                  )
+                : const SizedBox.shrink(),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: AdminAuth.canEdit,
+            builder: (context, canEdit, _) => canEdit && AdminAuth.online
+                ? IconButton(
+                    tooltip: '곡 삭제',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: _delete,
+                  )
+                : const SizedBox.shrink(),
+          ),
           _DiagramToggle(
             on: _showDiagrams,
             onTap: () => setState(() => _showDiagrams = !_showDiagrams),

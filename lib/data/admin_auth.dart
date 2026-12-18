@@ -16,6 +16,9 @@ class AdminAuth {
   /// Supabase가 켜졌는지 (로그인 버튼을 보여줄지).
   static bool get online => _online;
 
+  @visibleForTesting
+  static set online(bool v) => _online = v;
+
   /// Supabase를 켠 뒤 한 번 불러요.
   static void attach() {
     _online = true;

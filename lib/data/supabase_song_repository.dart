@@ -61,7 +61,18 @@ class SupabaseSongRepository implements SongRepository {
   Future<bool> saveSong(Song song) async {
     final body = song.toJson();
     try {
-      await _db.from(_table).upsert({'id': song.id, 'data': body});
+      if (_cache.containsKey(song.id)) {
+        // 이미 있는 곡 고치기: 관리자만 돼요 (Supabase 규칙).
+        await _db.from(_table).update({'data': body}).eq('id', song.id);
+      } else {
+        // 새 곡: 누구나 등록할 수 있어요.
+        try {
+          await _db.from(_table).insert({'id': song.id, 'data': body});
+        } on PostgrestException catch (e) {
+          // 이미 들어간 곡(다시 시도한 경우)이면 아래에서 내용이 같은지 확인해요.
+          if (e.code != '23505') rethrow;
+        }
+      }
       // 진짜로 들어갔는지 다시 읽어서 확인해요.
       final row = await _db
           .from(_table)
@@ -76,6 +87,24 @@ class SupabaseSongRepository implements SongRepository {
           got['capo'] == body['capo'];
       if (ok) _cache[song.id] = song;
       return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSong(String id) async {
+    try {
+      // 관리자만 지울 수 있어요 (Supabase 규칙).
+      await _db.from(_table).delete().eq('id', id);
+      final row = await _db
+          .from(_table)
+          .select('id')
+          .eq('id', id)
+          .maybeSingle();
+      if (row != null) return false;
+      _cache.remove(id);
+      return true;
     } catch (_) {
       return false;
     }

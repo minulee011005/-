@@ -134,23 +134,18 @@ class _SongListScreenState extends State<SongListScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: ValueListenableBuilder<bool>(
-        valueListenable: AdminAuth.canEdit,
-        builder: (context, canEdit, _) => !canEdit
-            ? const SizedBox.shrink()
-            : FloatingActionButton.extended(
-                onPressed: () async {
-                  final added = await Navigator.of(context).push<Song>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          SongEditorScreen(repository: widget.repository),
-                    ),
-                  );
-                  if (added != null) _reload();
-                },
-                icon: const Icon(Icons.add),
-                label: const Text('새 곡'),
-              ),
+      // 새 곡 등록은 누구나 할 수 있어요.
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final added = await Navigator.of(context).push<Song>(
+            MaterialPageRoute(
+              builder: (_) => SongEditorScreen(repository: widget.repository),
+            ),
+          );
+          if (added != null) _reload();
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('새 곡'),
       ),
       body: Column(
         children: [
