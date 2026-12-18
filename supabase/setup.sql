@@ -15,7 +15,7 @@ create table if not exists public.admins (
   user_id uuid primary key references auth.users (id) on delete cascade
 );
 
--- 3) 권한: 곡 보기는 누구나, 등록·수정은 관리자만
+-- 3) 권한: 곡 보기와 새 곡 등록은 누구나, 고치기·삭제는 관리자만
 alter table public.songs enable row level security;
 alter table public.admins enable row level security;
 
@@ -24,9 +24,19 @@ create policy "누구나 곡 보기" on public.songs
   for select to anon, authenticated using (true);
 
 drop policy if exists "관리자만 곡 추가" on public.songs;
-create policy "관리자만 곡 추가" on public.songs
-  for insert to authenticated
-  with check (exists (select 1 from public.admins a where a.user_id = auth.uid()));
+drop policy if exists "누구나 새 곡 추가" on public.songs;
+create policy "누구나 새 곡 추가" on public.songs
+  for insert to anon, authenticated
+  with check (
+    data->>'id' = id
+    and length(coalesce(data->>'title', '')) between 1 and 200
+    and length(data::text) < 200000
+  );
+
+drop policy if exists "관리자만 곡 삭제" on public.songs;
+create policy "관리자만 곡 삭제" on public.songs
+  for delete to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = auth.uid()));
 
 drop policy if exists "관리자만 곡 수정" on public.songs;
 create policy "관리자만 곡 수정" on public.songs
@@ -38,8 +48,8 @@ drop policy if exists "관리자 본인 확인" on public.admins;
 create policy "관리자 본인 확인" on public.admins
   for select to authenticated using (user_id = auth.uid());
 
-grant select on public.songs to anon, authenticated;
-grant insert, update on public.songs to authenticated;
+grant select, insert on public.songs to anon, authenticated;
+grant update, delete on public.songs to authenticated;
 grant select on public.admins to authenticated;
 
 -- 4) 수정한 시각 자동 기록
