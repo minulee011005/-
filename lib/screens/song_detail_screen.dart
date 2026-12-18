@@ -115,12 +115,18 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         // 제목은 본문 위에 크게 보여 주고, 앱바에는 버튼만
         titleSpacing: 0,
         actions: [
-          if (_needsLyrics && AdminAuth.canEdit.value)
-            IconButton(
-              tooltip: '가사 넣기',
-              icon: const Icon(Icons.edit_note),
-              onPressed: _edit,
-            ),
+          // 관리자로 로그인하면 모든 곡을 고칠 수 있어요.
+          ValueListenableBuilder<bool>(
+            valueListenable: AdminAuth.canEdit,
+            builder: (context, canEdit, _) =>
+                canEdit && (AdminAuth.online || _needsLyrics)
+                ? IconButton(
+                    tooltip: _needsLyrics ? '가사 넣기' : '곡 고치기',
+                    icon: const Icon(Icons.edit_note),
+                    onPressed: _edit,
+                  )
+                : const SizedBox.shrink(),
+          ),
           _DiagramToggle(
             on: _showDiagrams,
             onTap: () => setState(() => _showDiagrams = !_showDiagrams),

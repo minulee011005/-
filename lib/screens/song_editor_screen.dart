@@ -44,12 +44,16 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
     }
     setState(() => _saving = true);
     final base = widget.song;
+    final sheet = EditLine.join(_lines);
     final song = Song(
       id: base?.id ?? 'user-${DateTime.now().millisecondsSinceEpoch}',
       title: _title.text.trim(),
       artist: _artist.text.trim(),
-      originalKey: KeyDetector.detect(EditLine.join(_lines)),
-      sheet: EditLine.join(_lines),
+      // 코드를 안 바꿨으면 원래 키를 그대로 둬요.
+      originalKey: base != null && sheet.trim() == base.sheet.trim()
+          ? base.originalKey
+          : KeyDetector.detect(sheet),
+      sheet: sheet,
       capo: _capo,
       tuning: base?.tuning ?? 0,
       // '가사를 넣어 달라'는 안내는 가사를 넣으면 필요 없어요.
