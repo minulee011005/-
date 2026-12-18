@@ -1,5 +1,5 @@
 # main 브랜치에 코드가 올라가면 웹사이트를 새로 만들어 GitHub Pages에 올려요.
-# 주소: https://<GitHub 아이디>.github.io/<저장소 이름>/
+# 주소: https://yeojurinno.com (web/CNAME). 없으면 https://<GitHub 아이디>.github.io/<저장소 이름>/
 name: 웹사이트 배포
 
 on:
@@ -28,7 +28,11 @@ jobs:
       - run: flutter pub get
       - run: flutter test
       # 파일 이름에 내용 해시를 넣어서, 새로 올리면 브라우저가 옛 파일을 안 쓰게
-      - run: flutter build web --release --web-content-hash --base-href "/${{ github.event.repository.name }}/"
+      # 자체 도메인(web/CNAME)이 있으면 주소 맨 앞(/)에서, 없으면 /저장소이름/ 에서 열려요.
+      - name: 주소 경로 정하기
+        run: |
+          if [ -s web/CNAME ]; then echo "BASE=/" >> "$GITHUB_ENV"; else echo "BASE=/${{ github.event.repository.name }}/" >> "$GITHUB_ENV"; fi
+      - run: flutter build web --release --web-content-hash --base-href "$BASE"
       # 시작 파일에도 버전을 붙여서 새로고침하면 바로 새 버전이 뜨게
       - run: sed -i 's#src="flutter_bootstrap.js"#src="flutter_bootstrap.js?v=${{ github.sha }}"#' build/web/index.html
       # 새로고침해도 앱이 열리게
