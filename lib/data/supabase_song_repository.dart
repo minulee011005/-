@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/song.dart';
+import 'admin_auth.dart';
 import 'song_events.dart';
 import 'song_repository.dart';
 
@@ -19,6 +20,22 @@ class SupabaseSongRepository implements SongRepository {
 
   /// 마지막으로 받은 곡들. 인터넷이 잠깐 끊겨도 목록이 사라지지 않게.
   final Map<String, Song> _cache = {};
+
+  /// 관리자가 아직 확인 안 한 곡 id들 (다른 사람이 등록한 곡).
+  final Set<String> _unreviewed = {};
+
+  @override
+  bool isUnreviewed(String id) => _unreviewed.contains(id);
+
+  @override
+  Future<void> markReviewed(String id) async {
+    if (!_unreviewed.contains(id)) return;
+    try {
+      // 관리자만 바꿀 수 있어요 (Supabase 규칙).
+      await _db.from(_table).update({'reviewed': true}).eq('id', id);
+      _unreviewed.remove(id);
+    } catch (_) {}
+  }
 
   void _subscribe() {
     try {
@@ -39,13 +56,21 @@ class SupabaseSongRepository implements SongRepository {
   @override
   Future<List<Song>> fetchSongs() async {
     try {
-      final rows = await _db.from(_table).select('id, data');
+      List<Map<String, dynamic>> rows;
+      try {
+        rows = await _db.from(_table).select('id, data, reviewed');
+      } on PostgrestException {
+        // 'reviewed' 칸을 아직 안 만든 경우에도 목록은 보여줘요.
+        rows = await _db.from(_table).select('id, data');
+      }
       _cache.clear();
+      _unreviewed.clear();
       for (final row in rows) {
         try {
           final data = (row['data'] as Map).cast<String, Object?>();
           final song = Song.fromJson({...data, 'id': row['id']});
           _cache[song.id] = song;
+          if (row['reviewed'] == false) _unreviewed.add(song.id);
         } catch (_) {}
       }
     } catch (_) {
@@ -67,7 +92,19 @@ class SupabaseSongRepository implements SongRepository {
       } else {
         // 새 곡: 누구나 등록할 수 있어요.
         try {
-          await _db.from(_table).insert({'id': song.id, 'data': body});
+          // 관리자가 등록한 곡은 바로 '확인함', 다른 사람이 등록한 곡은 '확인 전'.
+          final admin = AdminAuth.online && AdminAuth.canEdit.value;
+          try {
+            await _db.from(_table).insert({
+              'id': song.id,
+              'data': body,
+              'reviewed': admin,
+            });
+          } on PostgrestException catch (e) {
+            // 'reviewed' 칸을 아직 안 만든 경우
+            if (e.code != 'PGRST204' && e.code != '42703') rethrow;
+            await _db.from(_table).insert({'id': song.id, 'data': body});
+          }
         } on PostgrestException catch (e) {
           // 이미 들어간 곡(다시 시도한 경우)이면 아래에서 내용이 같은지 확인해요.
           if (e.code != '23505') rethrow;

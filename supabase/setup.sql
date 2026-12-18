@@ -7,6 +7,7 @@
 create table if not exists public.songs (
   id text primary key,
   data jsonb not null,
+  reviewed boolean not null default false,  -- 관리자가 확인했는지 (다른 사람이 등록한 곡은 false)
   updated_at timestamptz not null default now()
 );
 
@@ -18,6 +19,13 @@ create table if not exists public.admins (
 -- 3) 권한: 곡 보기와 새 곡 등록은 누구나, 고치기·삭제는 관리자만
 alter table public.songs enable row level security;
 alter table public.admins enable row level security;
+
+-- 관리자인지 확인하는 함수 (로그인 안 한 사람도 안전하게 쓸 수 있게)
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins a where a.user_id = auth.uid())
+$$;
+grant execute on function public.is_admin() to anon, authenticated;
 
 drop policy if exists "누구나 곡 보기" on public.songs;
 create policy "누구나 곡 보기" on public.songs
@@ -31,6 +39,7 @@ create policy "누구나 새 곡 추가" on public.songs
     data->>'id' = id
     and length(coalesce(data->>'title', '')) between 1 and 200
     and length(data::text) < 200000
+    and (reviewed = false or public.is_admin())
   );
 
 drop policy if exists "관리자만 곡 삭제" on public.songs;

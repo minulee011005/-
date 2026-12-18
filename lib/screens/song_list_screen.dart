@@ -38,6 +38,12 @@ class _SongListScreenState extends State<SongListScreen> {
       if (mounted) _reload();
     });
     SongEvents.changed.addListener(_onSongsChanged);
+    AdminAuth.canEdit.addListener(_onAdminChanged);
+  }
+
+  // 로그인/로그아웃하면 '확인 전' 표시를 다시 그려요.
+  void _onAdminChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onSongsChanged() {
@@ -50,6 +56,7 @@ class _SongListScreenState extends State<SongListScreen> {
   @override
   void dispose() {
     SongEvents.changed.removeListener(_onSongsChanged);
+    AdminAuth.canEdit.removeListener(_onAdminChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -208,7 +215,16 @@ class _SongListScreenState extends State<SongListScreen> {
                     child: Text('곡을 불러오지 못했어요.\n${snapshot.error}'),
                   );
                 }
-                final songs = _filter(snapshot.data ?? const []);
+                final repo = widget.repository;
+                // 관리자에게만: 아직 확인 안 한 곡(다른 사람이 등록한 곡)을 맨 위에.
+                final admin = AdminAuth.online && AdminAuth.canEdit.value;
+                final filtered = _filter(snapshot.data ?? const []);
+                final songs = admin
+                    ? [
+                        ...filtered.where((s) => repo.isUnreviewed(s.id)),
+                        ...filtered.where((s) => !repo.isUnreviewed(s.id)),
+                      ]
+                    : filtered;
                 if (songs.isEmpty) {
                   return Center(
                     child: Column(
@@ -231,7 +247,9 @@ class _SongListScreenState extends State<SongListScreen> {
                       const Divider(height: 1, indent: 16, endIndent: 16),
                   itemBuilder: (context, i) {
                     final song = songs[i];
+                    final unreviewed = admin && repo.isUnreviewed(song.id);
                     return ListTile(
+                      tileColor: unreviewed ? scheme.primaryContainer : null,
                       leading: const SoundholeBadge(),
                       title: Text(
                         song.title,
@@ -240,7 +258,32 @@ class _SongListScreenState extends State<SongListScreen> {
                           fontSize: 17,
                         ),
                       ),
-                      subtitle: Text(song.artist),
+                      subtitle: unreviewed
+                          ? Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.error,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '확인 전',
+                                    style: TextStyle(
+                                      color: scheme.onError,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(child: Text(song.artist)),
+                              ],
+                            )
+                          : Text(song.artist),
                       trailing: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -259,6 +302,8 @@ class _SongListScreenState extends State<SongListScreen> {
                         ),
                       ),
                       onTap: () async {
+                        // 관리자가 눌러 보면 '확인함'으로 바뀌어요.
+                        if (unreviewed) repo.markReviewed(song.id);
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => SongDetailScreen(

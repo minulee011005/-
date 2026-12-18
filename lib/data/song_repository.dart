@@ -20,6 +20,12 @@ abstract class SongRepository {
 
   /// 곡을 지워요. 지웠으면 true.
   Future<bool> deleteSong(String id);
+
+  /// 관리자가 아직 확인하지 않은 곡(다른 사람이 등록한 곡)인지.
+  bool isUnreviewed(String id) => false;
+
+  /// 관리자가 곡을 확인했다고 표시해요.
+  Future<void> markReviewed(String id) async {}
 }
 
 class LocalSongRepository implements SongRepository {
@@ -88,6 +94,13 @@ class LocalSongRepository implements SongRepository {
       return false;
     }
   }
+
+  // 휴대폰에만 저장하는 경우는 '확인 전' 곡이 없어요.
+  @override
+  bool isUnreviewed(String id) => false;
+
+  @override
+  Future<void> markReviewed(String id) async {}
 
   @override
   Future<bool> deleteSong(String id) async {
