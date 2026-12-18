@@ -97,6 +97,16 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
   void _insert(int at, EditLine line) =>
       setState(() => _lines.insert(at, line));
 
+  /// 줄 순서 바꾸기: [delta]가 -1이면 위로, 1이면 아래로.
+  void _move(int index, int delta) {
+    final to = index + delta;
+    if (to < 0 || to >= _lines.length) return;
+    setState(() {
+      final line = _lines.removeAt(index);
+      _lines.insert(to, line);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -128,6 +138,11 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             line: line,
             onChanged: () => setState(() {}),
             onDelete: () => setState(() => _lines.removeAt(index)),
+            onMoveUp: index > 0 ? () => _move(index, -1) : null,
+            onMoveDown: index < _lines.length - 1
+                ? () => _move(index, 1)
+                : null,
+            onInsertBelow: () => _insert(index + 1, EditLine()),
           );
         },
       ),
@@ -265,12 +280,22 @@ class _LineCard extends StatefulWidget {
     required this.line,
     required this.onChanged,
     required this.onDelete,
+    this.onMoveUp,
+    this.onMoveDown,
+    this.onInsertBelow,
   });
 
   final int number;
   final EditLine line;
   final VoidCallback onChanged;
   final VoidCallback onDelete;
+
+  /// 맨 위 줄이면 null (위로 못 옮겨요).
+  final VoidCallback? onMoveUp;
+
+  /// 맨 아래 줄이면 null.
+  final VoidCallback? onMoveDown;
+  final VoidCallback? onInsertBelow;
 
   @override
   State<_LineCard> createState() => _LineCardState();
@@ -312,6 +337,28 @@ class _LineCardState extends State<_LineCard> {
     widget.onChanged();
   }
 
+  /// 줄 순서 바꾸기 + 아래에 줄 넣기 버튼.
+  List<Widget> _lineTools() => [
+    IconButton(
+      tooltip: '위로 옮기기',
+      visualDensity: VisualDensity.compact,
+      onPressed: widget.onMoveUp,
+      icon: const Icon(Icons.arrow_upward, size: 20),
+    ),
+    IconButton(
+      tooltip: '아래로 옮기기',
+      visualDensity: VisualDensity.compact,
+      onPressed: widget.onMoveDown,
+      icon: const Icon(Icons.arrow_downward, size: 20),
+    ),
+    IconButton(
+      tooltip: '아래에 줄 넣기',
+      visualDensity: VisualDensity.compact,
+      onPressed: widget.onInsertBelow,
+      icon: const Icon(Icons.playlist_add, size: 20),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -329,6 +376,7 @@ class _LineCardState extends State<_LineCard> {
               ),
             ),
             Expanded(child: Divider(color: scheme.outlineVariant)),
+            ..._lineTools(),
             IconButton(
               tooltip: '빈 줄 지우기',
               onPressed: widget.onDelete,
@@ -381,6 +429,7 @@ class _LineCardState extends State<_LineCard> {
                     },
                   ),
                 ),
+                ..._lineTools(),
                 IconButton(
                   tooltip: '이 줄 지우기',
                   onPressed: widget.onDelete,
