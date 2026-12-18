@@ -157,7 +157,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                 canEdit && (AdminAuth.online || _needsLyrics)
                 ? IconButton(
                     tooltip: _needsLyrics ? '가사 넣기' : '곡 고치기',
-                    icon: const Icon(Icons.edit_note),
+                    icon: const Icon(Icons.edit),
                     onPressed: _edit,
                   )
                 : const SizedBox.shrink(),
