@@ -103,6 +103,9 @@ def main():
     player = data["player"]
     train_mask = (player != args.val_player) & (player != args.test_player)
     val_mask = player == args.val_player
+    if "variant" in data.files:
+        # 바꾼 소리(dataset.py --augment)는 학습에만 써요. 검증은 원본 녹음으로만 해요.
+        val_mask &= data["variant"] == 0
     x_train = torch.from_numpy(data["x"][train_mask])
     y_train = torch.from_numpy(data["y"][train_mask])
     if args.max_frames:

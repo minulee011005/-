@@ -29,6 +29,9 @@ from model import NoteModel
 ROOT = Path(__file__).parent
 THRESHOLD = 0.5
 
+# 앱의 StringCheck 기준값 (lib/practice/string_check.dart 와 같아야 해요)
+APP_JUDGE = {"ok": 0.15, "foreign": 0.8, "allow_from": 4}
+
 # 앱의 ChordJudge 기준값
 GOOD_RATIO = 0.72
 CLOSE_RATIO = 0.55
@@ -75,24 +78,69 @@ def rule_verdict(chroma: np.ndarray, pcs: set[int]) -> str:
     return "wrong"
 
 
-def model_verdict(heard: np.ndarray, expected: list[int]) -> str:
-    """앱의 StringCheck.judge 와 같은 규칙. expected: 줄마다 나야 하는 음 (MIDI)."""
+# 앱의 StringCheck.threshold, StringCheck.minClearNotes 와 같은 값.
+CLEAR = 0.5
+MIN_CLEAR_NOTES = 2
+
+
+def model_verdict(heard: np.ndarray, expected: list[int], p: dict = APP_JUDGE) -> str:
+    """앱의 StringCheck.judge 와 같은 규칙. expected: 줄마다 나야 하는 음 (MIDI).
+
+    p["ok"]: 쳐야 하는 음은 이 확률만 넘으면 "울렸다"고 봐요.
+    p["foreign"]: 코드에 없는 음은 이 확률을 넘어야 "들렸다"고 봐요.
+    p["allow_from"]: 줄이 이 개수 이상인 코드는 한 줄 안 울려도 맞다고 봐요.
+    """
     pcs = {m % 12 for m in expected}
-    active = np.nonzero(heard >= THRESHOLD)[0] + OUT_LOW_MIDI
-    if len(active) == 0:
+    midis = np.arange(OUT_SIZE) + OUT_LOW_MIDI
+    in_chord = np.isin(midis % 12, list(pcs))
+    if not ((heard >= p["ok"]) & in_chord).any() and not ((heard >= p["foreign"]) & ~in_chord).any():
         return "silent"
-    active_pcs = {int(m) % 12 for m in active}
-    foreign = active_pcs - pcs
-    missing = pcs - active_pcs
-    ok = sum(1 for m in expected if OUT_LOW_MIDI <= m < OUT_LOW_MIDI + OUT_SIZE and heard[m - OUT_LOW_MIDI] >= THRESHOLD)
+    foreign = {int(m) % 12 for m in midis[(heard >= p["foreign"]) & ~in_chord]}
+    heard_pcs = {int(m) % 12 for m in midis[(heard >= p["ok"]) & in_chord]}
+    missing = pcs - heard_pcs
+    ok = sum(1 for reading in diagnose(heard, expected, p) if reading[0] in ("ok", "weak"))
     total = len(expected)
-    bad = total - ok
-    allowance = 1 if total >= 5 else 0
-    if bad <= allowance and not foreign and not missing:
+    allowance = 1 if total >= p["allow_from"] else 0
+    if total - ok <= allowance and not foreign and not missing:
         return "good"
+    # 또렷한 음이 둘도 안 들리면 기타 코드 소리인지 알 수 없어요: 틀렸다고 하지 않아요.
+    if int((heard >= CLEAR).sum()) < MIN_CLEAR_NOTES:
+        return "unsure"
     if ok * 2 > total and len(foreign) <= 1 and len(missing) <= 1:
         return "close"
     return "wrong"
+
+
+def diagnose(heard: np.ndarray, expected: list, p: dict = APP_JUDGE):
+    """앱의 StringCheck.diagnose 와 같은 규칙. expected: 줄마다 나야 하는 음 (안 치는 줄은 None).
+
+    → 줄마다 ("ok" 또렷이 울림 | "weak" 약하게 들림 | "silent" 안 울림 | "wrong" 다른 음, 반음 차이)
+    """
+    wanted = {m for m in expected if m is not None}
+
+    def at(midi):
+        i = midi - OUT_LOW_MIDI
+        return float(heard[i]) if 0 <= i < OUT_SIZE else 0.0
+
+    out = []
+    for midi in expected:
+        if midi is None:
+            out.append(None)
+            continue
+        level = at(midi)
+        if level >= THRESHOLD:
+            out.append(("ok", 0))
+            continue
+        offset = 0
+        for d in (-1, 1, -2, 2):
+            if midi + d not in wanted and at(midi + d) >= THRESHOLD:
+                offset = d
+                break
+        if offset:
+            out.append(("wrong", offset))
+        else:
+            out.append(("weak" if level >= p["ok"] else "silent", 0))
+    return out
 
 
 def main():
