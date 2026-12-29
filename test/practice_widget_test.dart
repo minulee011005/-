@@ -36,8 +36,8 @@ void main() {
     await tester.tap(find.byTooltip('연습 모드'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('빠르게'));
-    await tester.tap(find.byTooltip('빠르게'));
+    await tester.tap(find.byTooltip('1 BPM 빠르게'));
+    await tester.tap(find.byTooltip('1 BPM 빠르게'));
     await tester.pump();
     expect(find.text('92 BPM'), findsOneWidget);
 

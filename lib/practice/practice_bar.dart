@@ -5,6 +5,7 @@ import 'chord_judge.dart';
 import 'latency_calibrator.dart';
 import 'practice_controller.dart';
 import 'string_check.dart';
+import 'string_probe_sheet.dart';
 import 'timing_judge.dart';
 
 /// 연습 모드일 때 악보 아래 조작판 자리에 나오는 내용:
@@ -21,14 +22,12 @@ class PracticeBar extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final turningOn = !controller.micOn;
     final status = await controller.setMic(turningOn);
-    final message = switch (status) {
-      MicStatus.ok when turningOn && controller.sound =>
-        '메트로놈 소리는 판정에 섞이지 않게 걸러 들어요. 그래도 판정이 이상하면 이어폰을 써 보세요.',
-      MicStatus.ok => null,
-      MicStatus.denied => '마이크를 쓸 수 없어요. 브라우저에서 마이크 사용을 허락해 주세요.',
-      MicStatus.unsupported => '이 기기에서는 아직 마이크 판정을 쓸 수 없어요.',
-      MicStatus.error => '마이크를 켜지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.',
-    };
+    // 마이크를 못 켜도 메트로놈과 구간 반복은 그대로 쓸 수 있어요.
+    final message = status == MicStatus.ok
+        ? (turningOn && controller.sound
+              ? '메트로놈 소리는 판정에 섞이지 않게 걸러 들어요. 그래도 판정이 이상하면 이어폰을 써 보세요.'
+              : null)
+        : '${micProblemText(status)} 마이크 없이도 메트로놈과 구간 반복은 쓸 수 있어요.';
     if (message != null) {
       messenger.showSnackBar(SnackBar(content: Text(message)));
     }
@@ -36,7 +35,6 @@ class PracticeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -50,14 +48,39 @@ class PracticeBar extends StatelessWidget {
                 _BeatDots(count: c.beatsPerBar, active: c.beatInBar),
                 const SizedBox(width: 12),
                 Expanded(child: _Status(controller: c)),
+                const SizedBox(width: 4),
+                _ToggleButton(
+                  on: c.loop != null || c.selectingLoop,
+                  enabled: c.steps.isNotEmpty,
+                  iconOn: Icons.repeat_on_outlined,
+                  iconOff: Icons.repeat,
+                  tooltip: c.loop != null
+                      ? '구간 반복 끄기'
+                      : c.selectingLoop
+                      ? '구간 고르기 그만두기'
+                      : '구간 반복: 어려운 부분만 되풀이',
+                  onTap: () {
+                    if (c.loop != null) {
+                      c.clearLoop();
+                    } else if (c.selectingLoop) {
+                      c.cancelLoopSelection();
+                    } else {
+                      c.beginLoopSelection();
+                    }
+                  },
+                ),
               ],
             ),
+            if (c.selectingLoop || c.loop != null) ...[
+              const SizedBox(height: 4),
+              _LoopRow(controller: c),
+            ],
             const SizedBox(height: 4),
             Row(
               children: [
                 _SmallButton(
                   icon: Icons.remove,
-                  tooltip: '느리게',
+                  tooltip: '1 BPM 느리게',
                   onTap: () => c.setBpm(c.bpm - 1),
                 ),
                 Expanded(
@@ -70,22 +93,11 @@ class PracticeBar extends StatelessWidget {
                 ),
                 _SmallButton(
                   icon: Icons.add,
-                  tooltip: '빠르게',
+                  tooltip: '1 BPM 빠르게',
                   onTap: () => c.setBpm(c.bpm + 1),
                 ),
                 const SizedBox(width: 8),
-                SizedBox(
-                  width: 76,
-                  child: Text(
-                    '${c.bpm.round()} BPM',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
+                _SpeedMenu(controller: c),
               ],
             ),
             Row(
@@ -194,6 +206,187 @@ class PracticeBar extends StatelessWidget {
   }
 }
 
+/// 지금 빠르기. 누르면 "원래 빠르기의 몇 %"로 바로 바꿀 수 있어요.
+class _SpeedMenu extends StatelessWidget {
+  const _SpeedMenu({required this.controller});
+  final PracticeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final scheme = Theme.of(context).colorScheme;
+    final home = c.homeBpm.round();
+    final slowed = c.bpm.round() != home;
+    return PopupMenuButton<int>(
+      tooltip: '빠르기 고르기 (느리게 / 원래 빠르기)',
+      padding: EdgeInsets.zero,
+      onSelected: (value) {
+        if (value == 0) {
+          c.setHomeBpm(c.bpm);
+        } else {
+          c.setSpeed(value);
+        }
+      },
+      itemBuilder: (context) => [
+        for (final percent in const [100, 90, 80, 70, 60, 50])
+          PopupMenuItem(
+            value: percent,
+            child: Text(
+              percent == 100
+                  ? '원래 빠르기 ($home BPM)'
+                  : '$percent% (${(home * percent / 100).round()} BPM)',
+            ),
+          ),
+        if (slowed) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 0,
+            child: Text('지금 빠르기(${c.bpm.round()})를 원래 빠르기로'),
+          ),
+        ],
+      ],
+      child: SizedBox(
+        width: 84,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              children: [
+                // 글자가 길어도(240 BPM) 칸을 넘지 않게 줄여서 보여 줘요.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${c.bpm.round()} BPM',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+                Icon(Icons.arrow_drop_down, size: 18, color: scheme.primary),
+              ],
+            ),
+            if (slowed)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '원래 $home의 ${c.speedPercent}%',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 구간 반복 줄: 구간을 고르는 중이면 안내를, 골랐으면 구간과 빠르기 버튼을 보여 줘요.
+class _LoopRow extends StatelessWidget {
+  const _LoopRow({required this.controller});
+  final PracticeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final scheme = Theme.of(context).colorScheme;
+    final loop = c.loop;
+    if (loop == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.tertiaryContainer.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          c.loopAnchor == null
+              ? '악보에서 되풀이할 부분의 첫 코드를 눌러 주세요'
+              : '이제 마지막 코드를 눌러 주세요 (같은 코드를 또 누르면 그 코드만)',
+          style: TextStyle(fontSize: 13, color: scheme.onTertiaryContainer),
+        ),
+      );
+    }
+    final slowed = c.speedPercent != 100;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            loopText(c),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        _PillButton(
+          text: '느리게',
+          tooltip: '원래 빠르기에서 10%씩 느리게',
+          onTap: c.speedPercent > 50
+              ? () => c.setSpeed(((c.speedPercent - 1) ~/ 10) * 10)
+              : null,
+        ),
+        const SizedBox(width: 6),
+        _PillButton(
+          text: '원래 빠르기',
+          tooltip: '원래 빠르기(${c.homeBpm.round()} BPM)로 돌아가기',
+          onTap: slowed ? () => c.setSpeed(100) : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// 구간을 한 줄 글로. 예: "구간 반복 3~4번째 (Am → F)"
+String loopText(PracticeController c) {
+  final loop = c.loop;
+  if (loop == null) return '';
+  final (a, b) = loop;
+  String name(int i) => c.steps[i].isRest ? '쉼' : c.shownChord(i);
+  final range = a == b
+      ? '${a + 1}번째 (${name(a)})'
+      : '${a + 1}~${b + 1}번째 (${name(a)} → ${name(b)})';
+  return '구간 반복 $range';
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({
+    required this.text,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final String text, tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+      ),
+      child: Text(text),
+    ),
+  );
+}
+
 /// 한 마디의 박을 점으로 보여 줘요. 지금 박은 채워지고, 첫 박은 조금 커요.
 class _BeatDots extends StatelessWidget {
   const _BeatDots({required this.count, required this.active});
@@ -254,8 +447,14 @@ class _Status extends StatelessWidget {
     if (c.countIn > 0) {
       return Text('준비… ${c.countIn}', style: style);
     }
-    final bad = c.micOn
+    // 또렷한 음이 거의 안 들려서 판정하지 못할 때는, 어느 줄이 틀렸다고 하지 않아요.
+    final unsure = c.micOn && c.liveChord?.verdict == ChordVerdict.unsure;
+    final bad = c.micOn && !unsure
         ? c.liveChord?.badStrings ?? const <StringReading>[]
+        : const <StringReading>[];
+    // 확실한 문제가 없을 때만, 애매한 줄을 "확인해 보라"고 알려 줘요.
+    final weak = c.micOn && bad.isEmpty && !unsure
+        ? c.liveChord?.weakStrings ?? const <StringReading>[]
         : const <StringReading>[];
     final line = Row(
       children: [
@@ -294,11 +493,27 @@ class _Status extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         line,
-        Text(
-          bad.isEmpty ? ' ' : stringsText(bad),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: scheme.error),
+        // 여러 줄을 한꺼번에 친 소리로는 "덜 눌렀는지, 안 쳤는지"까지는 알 수 없어요.
+        // 누르면 연습을 멈추고 한 줄씩 튕겨서 확인하는 창을 열어요.
+        InkWell(
+          onTap: bad.isEmpty && weak.isEmpty && !unsure
+              ? null
+              : () => showStringProbe(context, c),
+          child: Text(
+            unsure
+                ? '소리가 또렷하지 않아요 · 한 줄씩 확인 ›'
+                : bad.isNotEmpty
+                ? '${stringsText(bad)} · 한 줄씩 확인 ›'
+                : weak.isNotEmpty
+                ? '${stringsText(weak)} · 한 줄씩 확인 ›'
+                : ' ',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: bad.isNotEmpty ? scheme.error : scheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ],
     );
@@ -310,6 +525,7 @@ String stringsText(List<StringReading> bad) => [
   for (final s in bad)
     switch (s.state) {
       StringState.silent => '${s.string}번 줄 안 울림',
+      StringState.weak => '${s.string}번 줄 약함',
       StringState.wrongPitch =>
         '${s.string}번 줄 음이 ${s.offset > 0 ? '높음' : '낮음'}',
       StringState.ok => '',
@@ -321,13 +537,15 @@ String chordVerdictText(ChordVerdict v) => switch (v) {
   ChordVerdict.close => '코드 비슷',
   ChordVerdict.wrong => '코드 다름',
   ChordVerdict.silent => '소리 없음',
+  ChordVerdict.unsure => '판정 못 함',
 };
 
 Color verdictColor(BuildContext context, ChordVerdict v) => switch (v) {
   ChordVerdict.good => const Color(0xFF2E8B57),
   ChordVerdict.close => const Color(0xFFC98A00),
   ChordVerdict.wrong => Theme.of(context).colorScheme.error,
-  ChordVerdict.silent => Theme.of(context).colorScheme.onSurfaceVariant,
+  ChordVerdict.silent ||
+  ChordVerdict.unsure => Theme.of(context).colorScheme.onSurfaceVariant,
 };
 
 String timingText(TimingJudgement t) {
@@ -350,7 +568,9 @@ Color timingColor(BuildContext context, TimingVerdict v) => switch (v) {
 /// 연습을 끝까지 했을 때의 한 줄 요약.
 String summaryText(PracticeSummary s) {
   if (s.judgedChords == 0 && s.strums == 0) {
-    return '끝까지 쳤어요! 마이크를 켜면 코드와 박자를 판정해 드려요.';
+    return s.unheardChords > 0
+        ? '기타 소리를 알아듣지 못했어요. 마이크 가까이에서 치거나, 설정에서 한 줄씩 확인해 보세요.'
+        : '끝까지 쳤어요! 마이크를 켜면 코드와 박자를 판정해 드려요.';
   }
   final parts = <String>[];
   if (s.judgedChords > 0) {
@@ -366,6 +586,7 @@ String summaryText(PracticeSummary s) {
         : ' (평균 ${mean}ms 느린 편)';
     parts.add('정박 $percent%$lean');
   }
+  if (s.unheardChords > 0) parts.add('못 들은 칸 ${s.unheardChords}');
   return '결과: ${parts.join(' · ')}';
 }
 
@@ -457,6 +678,8 @@ Future<void> showPracticeSettings(
   BuildContext context,
   PracticeController controller,
 ) {
+  // 이 창을 닫고 다른 창을 열 때 쓰는, 창 바깥의 화면.
+  final host = context;
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -492,7 +715,9 @@ Future<void> showPracticeSettings(
                   ],
                 ),
                 const SizedBox(height: 14),
-                const _Label('코드 하나를 치는 길이'),
+                _Label(
+                  c.hasWrittenBeats ? '길이가 안 적힌 코드를 치는 길이' : '코드 하나를 치는 길이',
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -511,8 +736,13 @@ Future<void> showPracticeSettings(
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '악보에 코드 길이가 적혀 있지 않아서, 모든 코드를 같은 길이로 따라가요. '
-                  '어긋나면 ◀ ▶ 버튼으로 맞춰 주세요.',
+                  c.allBeatsWritten
+                      ? '이 곡은 코드마다 길이가 적혀 있어서, 그 길이대로 따라가요.'
+                      : c.hasWrittenBeats
+                      ? '길이가 적힌 코드(코드 옆의 작은 숫자)는 그 길이대로, '
+                            '나머지는 여기서 고른 길이로 따라가요.'
+                      : '악보에 코드 길이가 적혀 있지 않아서, 모든 코드를 같은 길이로 따라가요. '
+                            '어긋나면 ◀ ▶ 버튼으로 맞춰 주세요.',
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -559,6 +789,31 @@ Future<void> showPracticeSettings(
                         onSelected: (_) => c.setJudgeMode(mode),
                       ),
                   ],
+                ),
+                const SizedBox(height: 14),
+                const _Label('줄이 잘 울리는지 확인'),
+                OutlinedButton.icon(
+                  onPressed: c.audio.canListen
+                      ? () {
+                          Navigator.of(context).pop();
+                          showStringProbe(host, c);
+                        }
+                      : null,
+                  icon: const Icon(Icons.graphic_eq, size: 18),
+                  label: Text(
+                    c.steps.isEmpty || c.steps[c.step].isRest
+                        ? '지금 코드 한 줄씩 확인'
+                        : '${c.shownChord(c.step)} 코드 한 줄씩 확인',
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '코드를 잡고 굵은 줄부터 하나씩 튕기면, 어느 줄이 안 울리는지 '
+                  '(덜 눌렀는지, 다른 프렛인지) 알려 줘요.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 const _Label('박자 판정 보정'),

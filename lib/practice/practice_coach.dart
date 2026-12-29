@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chord_judge.dart';
 import 'practice_controller.dart';
-import 'timing_judge.dart';
+import 'practice_timeline.dart';
 
 /// 코드 하나를 지금까지 연습한 기록.
 class ChordStat {
@@ -48,7 +48,96 @@ class ChordStat {
   );
 }
 
-/// 연습 한 판의 기록.
+/// 곡의 한 자리(악보의 몇 번째 코드)를 연습한 기록. 최근 몇 번의 결과만 남겨요.
+///
+/// 오래전에 틀린 것이 계속 약점으로 남지 않게, 연습해서 나아지면 사라져요.
+class SpotStat {
+  SpotStat(this.chord, this.prev, [List<int>? recent]) : recent = recent ?? [];
+
+  /// 이 자리와 바로 앞자리에 적힌 코드 (악보에 적힌 그대로).
+  /// 악보를 고쳐서 달라지면 이 기록은 버려요.
+  final String chord;
+  final String? prev;
+
+  /// 최근 결과들, 오래된 것부터 (최대 [keep]개).
+  /// 한 번의 결과 = 코드(0 판정 못 함, 1 맞음, 2 비슷, 3 틀림)
+  ///              + 4 × 코드 바꾸기(0 못 잼, 1 제때, 2 늦음)
+  final List<int> recent;
+
+  static const keep = 8;
+
+  void add(ChordVerdict? verdict, bool? late) {
+    final c = verdict == null || !verdict.judged
+        ? 0
+        : verdict == ChordVerdict.good
+        ? 1
+        : verdict == ChordVerdict.close
+        ? 2
+        : 3;
+    final t = late == null ? 0 : (late ? 2 : 1);
+    if (c == 0 && t == 0) return; // 판정하지 못한 것은 남기지 않아요.
+    recent.add(c + 4 * t);
+    if (recent.length > keep) recent.removeRange(0, recent.length - keep);
+  }
+
+  int get chordTries => recent.where((r) => r % 4 != 0).length;
+  int get wrong => recent.where((r) => r % 4 == 3).length;
+  int get startTries => recent.where((r) => r ~/ 4 != 0).length;
+  int get late => recent.where((r) => r ~/ 4 == 2).length;
+
+  Map<String, Object?> toJson() => {'c': chord, 'p': ?prev, 'r': recent};
+
+  factory SpotStat.fromJson(Map<String, Object?> j) => SpotStat(
+    j['c'] as String? ?? '',
+    j['p'] as String?,
+    [for (final r in (j['r'] as List?) ?? const []) (r as num).toInt()],
+  );
+}
+
+/// 이 곡에서 되풀이해서 막히는 코드 전환.
+class WeakSpot {
+  const WeakSpot({
+    required this.index,
+    required this.places,
+    required this.chordTries,
+    required this.wrong,
+    required this.startTries,
+    required this.late,
+  });
+
+  /// 가장 자주 막힌 자리 (악보의 몇 번째 코드인지, 0부터).
+  final int index;
+
+  /// 같은 전환이 기록된 자리 수.
+  final int places;
+
+  /// 코드를 판정한 횟수와 그 가운데 틀린 횟수.
+  final int chordTries, wrong;
+
+  /// 코드를 바꾼 횟수(첫 박을 잰 것)와 그 가운데 늦은 횟수.
+  final int startTries, late;
+
+  /// 되풀이되는 약점으로 보는 기준: 세 번 넘게 지켜봤고, 두 번 넘게 그리고
+  /// 절반 넘게 놓쳤을 때. 한 번 실수한 것은 약점이라고 하지 않아요.
+  static const minTries = 3;
+  static bool recurring(int tries, int misses) =>
+      tries >= minTries && misses >= 2 && misses * 2 >= tries;
+
+  bool get weakChord => recurring(chordTries, wrong);
+  bool get weakStart => recurring(startTries, late);
+
+  double get score {
+    final c = weakChord ? wrong / chordTries : 0.0;
+    final t = weakStart ? late / startTries : 0.0;
+    return c > t ? c : t;
+  }
+
+  /// 이 자리만 되풀이할 구간: 앞 코드에서 이 코드로 넘어가는 두 칸.
+  (int, int) loopIn(int stepCount) =>
+      index > 0 ? (index - 1, index) : (0, stepCount > 1 ? 1 : 0);
+}
+
+/// 연습 한 판(구간 반복이면 한 바퀴)의 기록.
 class SessionRecord {
   const SessionRecord({
     required this.songId,
@@ -58,6 +147,11 @@ class SessionRecord {
     required this.strums,
     required this.onTime,
     required this.meanOffsetMs,
+    this.from,
+    this.to,
+    this.starts = 0,
+    this.lateStarts = 0,
+    this.complete = true,
   });
 
   final String songId;
@@ -65,11 +159,30 @@ class SessionRecord {
   final int chords, goodChords, strums, onTime;
   final int meanOffsetMs;
 
+  /// 친 범위 (악보의 몇 번째 코드부터 몇 번째까지, 0부터). 옛 기록에는 없어요.
+  final int? from, to;
+
+  /// 코드를 바꾼 횟수(첫 박을 잰 것)와 그 가운데 늦게 바꾼 횟수.
+  final int starts, lateStarts;
+
+  /// 구간(또는 곡)을 끝까지 쳤는지.
+  final bool complete;
+
   /// 코드를 맞게 친 비율. 판정한 코드가 너무 적으면 null.
   double? get chordRate => chords >= 4 ? goodChords / chords : null;
 
   /// 정박에 친 비율. 친 횟수가 너무 적으면 null.
   double? get timingRate => strums >= 8 ? onTime / strums : null;
+
+  /// 같은 곡의 같은 구간을 같은 빠르기로 끝까지 친 기록인지 (견줄 수 있는지).
+  bool sameTaskAs(SessionRecord other) =>
+      songId == other.songId &&
+      from != null &&
+      from == other.from &&
+      to == other.to &&
+      complete &&
+      other.complete &&
+      bpm.round() == other.bpm.round();
 
   Map<String, Object?> toJson() => {
     'song': songId,
@@ -79,6 +192,11 @@ class SessionRecord {
     'strums': strums,
     'onTime': onTime,
     'offset': meanOffsetMs,
+    'from': ?from,
+    'to': ?to,
+    if (starts > 0) 'starts': starts,
+    if (lateStarts > 0) 'late': lateStarts,
+    if (!complete) 'done': false,
   };
 
   factory SessionRecord.fromJson(Map<String, Object?> j) => SessionRecord(
@@ -89,7 +207,54 @@ class SessionRecord {
     strums: (j['strums'] as num?)?.toInt() ?? 0,
     onTime: (j['onTime'] as num?)?.toInt() ?? 0,
     meanOffsetMs: (j['offset'] as num?)?.toInt() ?? 0,
+    from: (j['from'] as num?)?.toInt(),
+    to: (j['to'] as num?)?.toInt(),
+    starts: (j['starts'] as num?)?.toInt() ?? 0,
+    lateStarts: (j['late'] as num?)?.toInt() ?? 0,
+    complete: j['done'] as bool? ?? true,
   );
+}
+
+/// 같은 구간을 같은 빠르기로 친 지난번과 이번을 견준 것.
+class AttemptCompare {
+  const AttemptCompare(this.before, this.now);
+  final SessionRecord before, now;
+
+  /// 나아졌으면 1, 비슷하면 0, 지난번이 더 좋았으면 -1.
+  int get trend {
+    var delta = 0.0;
+    if (before.chords > 0 && now.chords > 0) {
+      delta += now.goodChords / now.chords - before.goodChords / before.chords;
+    }
+    if (before.strums > 0 && now.strums > 0) {
+      delta += now.onTime / now.strums - before.onTime / before.strums;
+    }
+    if (before.starts > 0 && now.starts > 0) {
+      delta += before.lateStarts / before.starts - now.lateStarts / now.starts;
+    }
+    return delta > 0.05 ? 1 : (delta < -0.05 ? -1 : 0);
+  }
+
+  String get headline => switch (trend) {
+    1 => '지난번보다 나아졌어요',
+    -1 => '지난번이 조금 더 좋았어요',
+    _ => '지난번과 비슷해요',
+  };
+
+  /// 예: "코드 2/4 → 3/4 · 정박 60% → 75% · 늦게 바꿈 2 → 1"
+  String get detail {
+    String pct(int a, int b) => '${(a / b * 100).round()}%';
+    return [
+      if (before.chords > 0 && now.chords > 0)
+        '코드 ${before.goodChords}/${before.chords} → '
+            '${now.goodChords}/${now.chords}',
+      if (before.strums > 0 && now.strums > 0)
+        '정박 ${pct(before.onTime, before.strums)} → '
+            '${pct(now.onTime, now.strums)}',
+      if (before.starts > 0 && now.starts > 0)
+        '늦게 바꿈 ${before.lateStarts} → ${now.lateStarts}',
+    ].join(' · ');
+  }
 }
 
 /// 지금까지의 연습 기록. 이 기기에만 저장해요 (서버에 보내지 않아요).
@@ -97,8 +262,10 @@ class PracticeHistory {
   PracticeHistory({
     Map<String, ChordStat>? chords,
     List<SessionRecord>? sessions,
+    Map<String, Map<int, SpotStat>>? spots,
   }) : chords = chords ?? {},
-       sessions = sessions ?? [];
+       sessions = sessions ?? [],
+       spots = spots ?? {};
 
   /// 코드 이름 → 기록.
   final Map<String, ChordStat> chords;
@@ -106,48 +273,149 @@ class PracticeHistory {
   /// 최근 연습들 (오래된 것부터, 최대 [maxSessions]개).
   final List<SessionRecord> sessions;
 
+  /// 곡 id → (악보의 몇 번째 코드인지 → 그 자리의 기록).
+  /// 최근에 연습한 곡 [maxSongs]개만 남겨요.
+  final Map<String, Map<int, SpotStat>> spots;
+
   static const maxSessions = 50;
+  static const maxSongs = 30;
   static const _key = 'practice.history';
 
   /// 방금 끝난 연습을 기록에 더해요. 판정한 것이 없으면 null.
   SessionRecord? addRun(String songId, PracticeController c) {
-    var judged = 0, good = 0, strums = 0, onTime = 0;
-    var offsetSum = 0.0;
-    c.results.forEach((index, result) {
-      final chord = result.chord;
-      if (chord != null && chord.verdict != ChordVerdict.silent) {
+    if (c.results.isEmpty) return null;
+    final keys = c.results.keys.toList()..sort();
+    return addPass(
+      songId,
+      c,
+      PassRecord(
+        from: keys.first,
+        to: keys.last,
+        bpm: c.bpm,
+        results: c.results,
+        summary: PracticeSummary.of(c.results.values),
+      ),
+    );
+  }
+
+  /// 구간을 한 번 친 것(구간 반복이면 한 바퀴)을 기록에 더해요.
+  /// 판정한 것이 없으면 null. 못 들었거나 너무 짧게 들은 칸은 세지 않아요.
+  SessionRecord? addPass(String songId, PracticeController c, PassRecord pass) {
+    final summary = pass.summary;
+    if (summary.judgedChords == 0 && summary.strums == 0) return null;
+
+    // 최근에 연습한 곡이 맨 뒤에 오게 다시 넣어요.
+    final song = spots.remove(songId) ?? {};
+    spots[songId] = song;
+    while (spots.length > maxSongs) {
+      spots.remove(spots.keys.first);
+    }
+
+    pass.results.forEach((index, result) {
+      final verdict = result.chord?.verdict;
+      final judged = verdict != null && verdict.judged;
+      if (judged) {
         final stat = chords[c.shownChord(index)] ??= ChordStat();
         stat.tries++;
-        judged++;
-        if (chord.verdict == ChordVerdict.good) {
-          stat.good++;
-          good++;
-        }
-        for (final s in chord.badStrings) {
+        if (verdict == ChordVerdict.good) stat.good++;
+        for (final s in result.chord!.badStrings) {
           stat.badStrings[s.string] = (stat.badStrings[s.string] ?? 0) + 1;
         }
       }
-      for (final t in result.timings) {
-        strums++;
-        offsetSum += t.offset;
-        if (t.verdict == TimingVerdict.onTime) onTime++;
+      if (!judged && result.lateStart == null) return;
+      final chord = c.steps[index].chord;
+      final prev = index == 0 ? null : c.steps[index - 1].chord;
+      var spot = song[index];
+      if (spot == null || spot.chord != chord || spot.prev != prev) {
+        spot = song[index] = SpotStat(chord, prev);
       }
+      spot.add(verdict, result.lateStart);
     });
-    if (judged == 0 && strums == 0) return null;
+
     final record = SessionRecord(
       songId: songId,
-      bpm: c.bpm,
-      chords: judged,
-      goodChords: good,
-      strums: strums,
-      onTime: onTime,
-      meanOffsetMs: strums == 0 ? 0 : (offsetSum / strums * 1000).round(),
+      bpm: pass.bpm,
+      chords: summary.judgedChords,
+      goodChords: summary.goodChords,
+      strums: summary.strums,
+      onTime: summary.onTimeStrums,
+      meanOffsetMs: summary.meanOffsetMs ?? 0,
+      from: pass.from,
+      to: pass.to,
+      starts: summary.starts,
+      lateStarts: summary.lateStarts,
+      complete: pass.complete,
     );
     sessions.add(record);
     if (sessions.length > maxSessions) {
       sessions.removeRange(0, sessions.length - maxSessions);
     }
     return record;
+  }
+
+  /// [record]보다 앞서, 같은 구간을 같은 빠르기로 끝까지 친 가장 최근 기록.
+  SessionRecord? previousOf(SessionRecord record) {
+    var at = sessions.lastIndexWhere((s) => identical(s, record));
+    if (at < 0) at = sessions.length;
+    for (var i = at - 1; i >= 0; i--) {
+      if (sessions[i].sameTaskAs(record)) return sessions[i];
+    }
+    return null;
+  }
+
+  /// 이 곡에서 되풀이해서 막히는 코드 전환들, 심한 것부터.
+  ///
+  /// 같은 전환(앞 코드 → 이 코드)은 곡의 여러 자리에 나와도 하나로 모아서 봐요.
+  /// 그래서 곡을 한 번만 쳤어도 같은 전환을 여러 번 놓쳤으면 찾아내요.
+  /// [steps]: 지금 악보의 칸들 (악보가 바뀌어 맞지 않는 기록은 빼요).
+  List<WeakSpot> weakSpots(
+    String songId,
+    List<PracticeStep> steps, {
+    int limit = 3,
+  }) {
+    final song = spots[songId];
+    if (song == null) return const [];
+    final groups = <(String?, String), List<MapEntry<int, SpotStat>>>{};
+    for (final e in song.entries) {
+      final i = e.key, stat = e.value;
+      if (i >= steps.length || steps[i].chord != stat.chord) continue;
+      if ((i == 0 ? null : steps[i - 1].chord) != stat.prev) continue;
+      (groups[(stat.prev, stat.chord)] ??= []).add(e);
+    }
+    final found = <WeakSpot>[];
+    for (final members in groups.values) {
+      var chordTries = 0, wrong = 0, startTries = 0, late = 0;
+      var worst = members.first;
+      for (final m in members) {
+        final s = m.value;
+        chordTries += s.chordTries;
+        wrong += s.wrong;
+        startTries += s.startTries;
+        late += s.late;
+        final misses = s.wrong + s.late;
+        final worstMisses = worst.value.wrong + worst.value.late;
+        if (misses > worstMisses ||
+            misses == worstMisses && m.key < worst.key) {
+          worst = m;
+        }
+      }
+      final spot = WeakSpot(
+        index: worst.key,
+        places: members.length,
+        chordTries: chordTries,
+        wrong: wrong,
+        startTries: startTries,
+        late: late,
+      );
+      if (spot.weakChord || spot.weakStart) found.add(spot);
+    }
+    found.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      final byMisses = (b.wrong + b.late).compareTo(a.wrong + a.late);
+      return byMisses != 0 ? byMisses : a.index.compareTo(b.index);
+    });
+    return found.take(limit).toList();
   }
 
   /// 약한 코드들: 세 번 넘게 쳐 봤고 맞은 비율이 낮은 순서로.
@@ -176,6 +444,15 @@ class PracticeHistory {
           for (final s in (j['sessions'] as List?) ?? const [])
             SessionRecord.fromJson((s as Map).cast<String, Object?>()),
         ],
+        spots: {
+          for (final song in ((j['spots'] as Map?) ?? const {}).entries)
+            song.key as String: {
+              for (final e in (song.value as Map).entries)
+                int.parse(e.key as String): SpotStat.fromJson(
+                  (e.value as Map).cast<String, Object?>(),
+                ),
+            },
+        },
       );
     } catch (_) {
       return PracticeHistory();
@@ -190,6 +467,13 @@ class PracticeHistory {
         jsonEncode({
           'chords': {for (final e in chords.entries) e.key: e.value.toJson()},
           'sessions': [for (final s in sessions) s.toJson()],
+          'spots': {
+            for (final song in spots.entries)
+              song.key: {
+                for (final e in song.value.entries)
+                  '${e.key}': e.value.toJson(),
+              },
+          },
         }),
       );
     } catch (_) {
@@ -256,5 +540,170 @@ class CoachAdvice {
       );
     }
     return CoachAdvice(message: '지금 빠르기로 한 번 더 해 봐요.$lean');
+  }
+}
+
+/// 결과 창에서 가장 먼저 권하는 다음 연습 하나. 누르면 그 조건으로 바로 시작해요.
+class NextAction {
+  const NextAction({
+    required this.label,
+    required this.reason,
+    this.loop,
+    this.clearLoop = false,
+    this.bpm,
+    this.startAt,
+  });
+
+  /// 버튼에 쓰는 말. 예: "후렴 G → C만 70 BPM으로 반복"
+  final String label;
+
+  /// 왜 이걸 권하는지.
+  final String reason;
+
+  /// 되풀이할 구간 (그대로 두려면 null).
+  final (int, int)? loop;
+
+  /// 구간 반복을 끌지.
+  final bool clearLoop;
+
+  /// 바꿀 빠르기 (그대로 두려면 null).
+  final double? bpm;
+
+  /// 시작할 칸 (그대로 두려면 null).
+  final int? startAt;
+
+  /// 이 조건으로 맞추고 바로 연습을 시작해요.
+  void run(PracticeController c) {
+    if (c.running) c.stop();
+    if (clearLoop) c.clearLoop();
+    if (loop != null) c.setLoop(loop!.$1, loop!.$2);
+    if (bpm != null) c.setBpm(bpm!);
+    if (startAt != null) c.nudge(startAt! - c.step);
+    c.start();
+  }
+
+  static double _round5(double bpm) => (bpm / 5).round() * 5.0;
+
+  /// [index]번 칸으로 넘어가는 전환의 이름. 예: "후렴 G → C"
+  static String spotName(PracticeController c, int index) {
+    String name(int i) => c.steps[i].isRest ? '쉼' : c.shownChord(i);
+    final section = c.steps[index].section;
+    final pair = index > 0 ? '${name(index - 1)} → ${name(index)}' : name(0);
+    return section == null ? pair : '$section $pair';
+  }
+
+  /// 약점을 한 줄로. 예: "바꾼 5번 가운데 4번 늦음"
+  static String weakText(WeakSpot w) => [
+    if (w.weakStart) '바꾼 ${w.startTries}번 가운데 ${w.late}번 늦음',
+    if (w.weakChord) '${w.chordTries}번 가운데 ${w.wrong}번 틀림',
+  ].join(' · ');
+
+  /// 지금 상태에서 가장 도움이 되는 다음 연습을 골라요. 권할 것이 없으면 null.
+  ///
+  /// 1. 구간 반복 중: 같은 빠르기로 두 바퀴를 연달아 잘 치면 빠르기를 올리고
+  ///    (원래 빠르기까지), 원래 빠르기에서도 되면 구간 반복을 끄고 처음부터.
+  ///    두 바퀴 연달아 많이 놓치면 더 느리게.
+  /// 2. 되풀이해서 막히는 전환이 있으면: 그 자리만 느리게 반복.
+  /// 3. 그 밖에는 전체 결과를 보고 빠르기를 올리거나 내려요.
+  static NextAction? choose({
+    required PracticeController c,
+    required PracticeHistory history,
+    required String songId,
+    SessionRecord? session,
+  }) {
+    final bpm = c.bpm.round();
+    final loop = c.loop;
+    final laps = [
+      if (loop != null)
+        for (final p in c.passes)
+          if (p.complete && p.from == loop.$1 && p.to == loop.$2) p,
+    ];
+    // 구간을 잡기만 하고 아직 한 바퀴도 안 쳤으면 아래의 다른 추천으로 넘어가요.
+    if (laps.isNotEmpty) {
+      bool clean(PracticeSummary s) =>
+          s.judgedChords > 0 &&
+          s.goodChords + s.closeChords == s.judgedChords &&
+          s.lateStarts == 0;
+      bool rough(PracticeSummary s) =>
+          s.judgedChords > 0 &&
+              (s.judgedChords - s.goodChords - s.closeChords) * 2 >=
+                  s.judgedChords ||
+          s.starts > 0 && s.lateStarts * 2 >= s.starts;
+      var cleanRun = 0, roughRun = 0;
+      for (final p in laps.reversed) {
+        if (p.bpm.round() != bpm) break;
+        if (clean(p.summary) && roughRun == 0) {
+          cleanRun++;
+        } else if (rough(p.summary) && cleanRun == 0) {
+          roughRun++;
+        } else {
+          break;
+        }
+      }
+      final home = c.homeBpm.round();
+      if (cleanRun >= 2 && bpm < home) {
+        final step = (home * 0.1).round() < 5 ? 5 : (home * 0.1).round();
+        final next = bpm + step >= home ? home : bpm + step;
+        return NextAction(
+          label: next == home
+              ? '이 구간을 원래 빠르기($next BPM)로 연습'
+              : '이 구간을 $next BPM으로 올려서 연습',
+          reason: '$bpm BPM으로 $cleanRun바퀴를 연달아 잘 쳤어요.',
+          bpm: next.toDouble(),
+        );
+      }
+      if (cleanRun >= 2) {
+        return NextAction(
+          label: '구간 반복을 끄고 처음부터 연습',
+          reason:
+              '이 구간은 $bpm BPM으로 $cleanRun바퀴를 연달아 잘 쳤어요. '
+              '이제 곡 전체에 이어서 쳐 봐요.',
+          clearLoop: true,
+          startAt: 0,
+        );
+      }
+      final slower = _round5(bpm * 0.85).clamp(PracticeController.minBpm, 999);
+      if (roughRun >= 2 && slower < bpm) {
+        return NextAction(
+          label: '이 구간을 ${slower.round()} BPM으로 낮춰서 연습',
+          reason: '$roughRun바퀴 연달아 놓친 곳이 많아요. 더 천천히 해 봐요.',
+          bpm: slower.toDouble(),
+        );
+      }
+      return NextAction(
+        label: '이 구간을 같은 빠르기로 한 번 더',
+        reason: cleanRun == 1
+            ? '방금 바퀴는 잘 쳤어요. 한 바퀴 더 잘 치면 빠르기를 올려요.'
+            : '아직 고르지 않아요. 같은 빠르기로 몇 바퀴 더 쳐 봐요.',
+      );
+    }
+
+    final weak = history.weakSpots(songId, c.steps, limit: 1);
+    if (weak.isNotEmpty) {
+      final w = weak.first;
+      final slow = _round5(bpm * 0.8).clamp(PracticeController.minBpm, bpm);
+      return NextAction(
+        label: '${spotName(c, w.index)}만 ${slow.round()} BPM으로 반복',
+        reason: '${spotName(c, w.index)}: ${weakText(w)}',
+        loop: w.loopIn(c.steps.length),
+        bpm: slow.toDouble(),
+      );
+    }
+
+    if (session == null) return null;
+    if (session.chordRate == null && session.timingRate == null) return null;
+    final advice = CoachAdvice.forSession(session);
+    final from = session.from ?? 0;
+    final where = from == 0 ? '처음부터' : '같은 곳부터';
+    final next = advice.suggestedBpm;
+    return NextAction(
+      label: next == null
+          ? '같은 빠르기로 $where 한 번 더'
+          : '${next.round()} BPM으로 ${next < session.bpm ? '낮춰서' : '올려서'} '
+                '$where 연습',
+      reason: advice.message,
+      bpm: next,
+      startAt: from,
+    );
   }
 }

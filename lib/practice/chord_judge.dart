@@ -14,6 +14,12 @@ enum ChordVerdict {
 
   /// 소리가 안 들렸어요.
   silent,
+
+  /// 들은 소리가 너무 짧아서 판정하지 못했어요.
+  unsure;
+
+  /// 맞고 틀림을 가릴 만큼 들었는지. 아니면 결과나 약점 통계에 넣지 않아요.
+  bool get judged => this != silent && this != unsure;
 }
 
 class ChordJudgement {
@@ -35,10 +41,16 @@ class ChordJudgement {
   /// 줄마다의 진단 (학습 모델로 판정했을 때만 채워져요).
   final List<StringReading> strings;
 
-  /// 제대로 울리지 않은 줄들.
+  /// 확실히 문제가 있는 줄들 (안 울렸거나 다른 음이 났어요).
   List<StringReading> get badStrings => [
     for (final s in strings)
-      if (!s.ok) s,
+      if (!s.sounding) s,
+  ];
+
+  /// 약하게만 들려서 확실하지 않은 줄들. 틀렸다고 세지는 않아요.
+  List<StringReading> get weakStrings => [
+    for (final s in strings)
+      if (s.state == StringState.weak) s,
   ];
 }
 
@@ -59,6 +71,11 @@ class ChordJudge {
   /// 가장 센 음의 이 비율보다 약하면 "안 들린 음"으로 봐요.
   static const presence = 0.12;
 
+  /// 가장 센 음이름 넷이 전체 소리에서 이만큼도 안 되면 음이 고르게 퍼진 소리
+  /// (잡음, 두드리는 소리)라서, 틀렸다고 하지 않고 "판정 못 함"으로 남겨요.
+  /// 음이 고르게 퍼지면 0.33쯤, 기타 코드는 0.8을 넘어요.
+  static const tonalShare = 0.5;
+
   static ChordJudgement judge(List<double>? chroma, ChordToneSet expected) {
     if (chroma == null) return const ChordJudgement(ChordVerdict.silent);
     var total = 0.0, inTone = 0.0, peak = 0.0;
@@ -75,9 +92,15 @@ class ChordJudge {
         if (chroma[pc] < peak * presence) pc,
     };
 
+    final sorted = [...chroma]..sort((a, b) => b.compareTo(a));
+    final tonal =
+        (sorted[0] + sorted[1] + sorted[2] + sorted[3]) / total >= tonalShare;
+
     final ChordVerdict verdict;
     if (ratio >= goodRatio && missing.isEmpty) {
       verdict = ChordVerdict.good;
+    } else if (!tonal) {
+      verdict = ChordVerdict.unsure;
     } else if (ratio >= closeRatio && missing.length <= 1) {
       verdict = ChordVerdict.close;
     } else {

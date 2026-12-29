@@ -12,12 +12,20 @@ import 'latency_calibrator.dart';
 import 'model/note_model.dart';
 import 'practice_timeline.dart';
 import 'string_check.dart';
+import 'string_probe.dart';
 import 'timing_judge.dart';
 
 /// 코드 한 칸을 연습한 결과.
 class StepResult {
   ChordJudgement? chord;
   final List<TimingJudgement> timings = [];
+
+  /// 코드가 바뀐 뒤 첫 박에서 얼마나 지나서 처음 쳤는지 (박 단위, 일찍 쳤으면 음수).
+  /// 앞 칸과 같은 코드이거나, 예비박 바로 뒤이거나, 친 소리를 못 들었으면 null.
+  double? startBeats;
+
+  /// 코드를 늦게 바꿨는지 (첫 박을 놓쳤는지). 재지 못했으면 null.
+  bool? lateStart;
 
   /// 이 칸에서 친 타격들의 평균 박자 오차(ms). 친 적이 없으면 null.
   int? get meanOffsetMs => timings.isEmpty
@@ -37,16 +45,85 @@ class PracticeSummary {
     required this.strums,
     required this.onTimeStrums,
     required this.meanOffsetMs,
+    this.unheardChords = 0,
+    this.starts = 0,
+    this.lateStarts = 0,
   });
 
   /// 소리로 판정한 코드 수와 그 가운데 맞은/비슷한 수.
+  /// 소리가 안 들렸거나 너무 짧아서 판정하지 못한 칸은 넣지 않아요.
   final int judgedChords, goodChords, closeChords;
+
+  /// 마이크는 켜져 있었는데 판정하지 못한 칸의 수 (소리 없음, 너무 짧음).
+  final int unheardChords;
 
   /// 박자를 판정한 타격 수와 그 가운데 정박 수.
   final int strums, onTimeStrums;
 
+  /// 코드를 바꾼 횟수(첫 박을 잰 것)와 그 가운데 늦게 바꾼 횟수.
+  final int starts, lateStarts;
+
   /// 평균 박자 오차(ms). 음수면 빠른 편, 양수면 느린 편.
   final int? meanOffsetMs;
+
+  /// 칸마다의 판정을 모아 요약해요.
+  factory PracticeSummary.of(Iterable<StepResult> results) {
+    var judged = 0, good = 0, close = 0, strums = 0, onTime = 0, unheard = 0;
+    var starts = 0, lateStarts = 0;
+    var offsetSum = 0.0;
+    for (final r in results) {
+      final c = r.chord;
+      if (c != null && !c.verdict.judged) unheard++;
+      if (c != null && c.verdict.judged) {
+        judged++;
+        if (c.verdict == ChordVerdict.good) good++;
+        if (c.verdict == ChordVerdict.close) close++;
+      }
+      for (final t in r.timings) {
+        strums++;
+        offsetSum += t.offset;
+        if (t.verdict == TimingVerdict.onTime) onTime++;
+      }
+      if (r.lateStart != null) {
+        starts++;
+        if (r.lateStart!) lateStarts++;
+      }
+    }
+    return PracticeSummary(
+      judgedChords: judged,
+      goodChords: good,
+      closeChords: close,
+      strums: strums,
+      onTimeStrums: onTime,
+      meanOffsetMs: strums == 0 ? null : (offsetSum / strums * 1000).round(),
+      unheardChords: unheard,
+      starts: starts,
+      lateStarts: lateStarts,
+    );
+  }
+}
+
+/// 구간을 한 번 친 기록 (구간 반복에서 한 바퀴, 또는 멈출 때까지).
+class PassRecord {
+  const PassRecord({
+    required this.from,
+    required this.to,
+    required this.bpm,
+    required this.results,
+    required this.summary,
+    this.complete = true,
+  });
+
+  /// 친 칸의 범위 (둘 다 포함).
+  final int from, to;
+
+  /// 구간(또는 곡)을 끝까지 쳤는지. 중간에 멈췄으면 false.
+  final bool complete;
+  final double bpm;
+
+  /// 칸마다의 판정.
+  final Map<int, StepResult> results;
+  final PracticeSummary summary;
 }
 
 /// 코드 소리를 무엇으로 판정할지.
@@ -65,6 +142,7 @@ class PracticeController extends ChangeNotifier {
     required this.audio,
     required this.steps,
     double bpm = 90,
+    double? homeBpm,
     int beatsPerBar = 4,
     int? beatsPerChord,
     bool? sound,
@@ -72,6 +150,7 @@ class PracticeController extends ChangeNotifier {
     Float64List Function(Float64List notes)? predict,
   }) : _predict = predict ?? NoteModel.instance.predict,
        _bpm = bpm.clamp(minBpm, maxBpm),
+       _homeBpm = (homeBpm ?? bpm).clamp(minBpm, maxBpm),
        _beatsPerBar = beatsPerBar,
        _beatsPerChord = beatsPerChord ?? beatsPerBar,
        _sound = sound ?? audio.canPlaySound;
@@ -109,13 +188,120 @@ class PracticeController extends ChangeNotifier {
   double _bpm;
   double get bpm => _bpm;
 
+  double _homeBpm;
+
+  /// 원래 빠르기: 느리게 연습하다가 돌아갈 빠르기예요.
+  /// 곡에 빠르기가 적혀 있으면 그 값, 아니면 직접 정한 값.
+  double get homeBpm => _homeBpm;
+
+  void setHomeBpm(double value) {
+    final next = value.clamp(minBpm, maxBpm).roundToDouble();
+    if (next == _homeBpm) return;
+    _homeBpm = next;
+    notifyListeners();
+  }
+
+  /// 지금 빠르기가 원래 빠르기의 몇 %인지.
+  int get speedPercent => (_bpm / _homeBpm * 100).round();
+
+  /// 원래 빠르기의 [percent]%로 맞춰요. 100이면 원래 빠르기로 돌아가요.
+  void setSpeed(int percent) => setBpm(_homeBpm * percent / 100);
+
   int _beatsPerBar;
   int get beatsPerBar => _beatsPerBar;
 
   int _beatsPerChord;
 
-  /// 코드 하나를 몇 박 동안 치는지.
+  /// 길이가 적히지 않은 코드 하나를 몇 박 동안 치는지.
   int get beatsPerChord => _beatsPerChord;
+
+  /// [index]번 칸을 몇 박 동안 치는지: 곡에 적힌 길이가 있으면 그 길이.
+  int lengthOf(int index) => steps[index].beats ?? _beatsPerChord;
+
+  /// 곡에 길이가 적힌 코드가 있는지 / 모든 코드에 적혀 있는지.
+  bool get hasWrittenBeats => steps.any((s) => s.beats != null);
+  bool get allBeatsWritten =>
+      steps.isNotEmpty && steps.every((s) => s.beats != null);
+
+  // ── 구간 반복 ──
+
+  int? _loopStart, _loopEnd;
+
+  /// 반복할 구간 (첫 칸, 마지막 칸). 없으면 null.
+  (int, int)? get loop => _loopStart == null ? null : (_loopStart!, _loopEnd!);
+
+  /// 이 구간만 되풀이해요. 끝 칸을 치고 나면 짧은 예비박 뒤에 첫 칸으로 돌아가요.
+  void setLoop(int a, int b) {
+    if (steps.isEmpty) return;
+    final from = (a < b ? a : b).clamp(0, steps.length - 1);
+    final to = (a < b ? b : a).clamp(0, steps.length - 1);
+    if (_running) stop();
+    _loopStart = from;
+    _loopEnd = to;
+    _step = from;
+    _passes.clear();
+    results.clear();
+    _summary = null;
+    _resetStepListening();
+    notifyListeners();
+  }
+
+  void clearLoop() {
+    if (_loopStart == null) return;
+    _loopStart = null;
+    _loopEnd = null;
+    _passes.clear();
+    notifyListeners();
+  }
+
+  bool _selectingLoop = false;
+  int? _loopAnchor;
+
+  /// 악보에서 반복할 구간을 고르는 중인지.
+  bool get selectingLoop => _selectingLoop;
+
+  /// 고르는 중에 먼저 누른 칸 (아직 안 눌렀으면 null).
+  int? get loopAnchor => _loopAnchor;
+
+  /// 구간 고르기를 시작해요: 악보에서 처음과 끝 코드를 차례로 누르면 돼요.
+  void beginLoopSelection() {
+    if (steps.isEmpty) return;
+    if (_running) stop();
+    _selectingLoop = true;
+    _loopAnchor = null;
+    notifyListeners();
+  }
+
+  void cancelLoopSelection() {
+    if (!_selectingLoop) return;
+    _selectingLoop = false;
+    _loopAnchor = null;
+    notifyListeners();
+  }
+
+  /// 구간을 고르는 중에 악보의 칸을 눌렀을 때.
+  /// 첫 번째로 누른 칸과 두 번째로 누른 칸 사이가 구간이 돼요 (같은 칸을 두 번 누르면 그 칸만).
+  void pickLoopStep(int index) {
+    if (!_selectingLoop || index < 0 || index >= steps.length) return;
+    final anchor = _loopAnchor;
+    if (anchor == null) {
+      _loopAnchor = index;
+      notifyListeners();
+      return;
+    }
+    _selectingLoop = false;
+    _loopAnchor = null;
+    setLoop(anchor, index);
+  }
+
+  final List<PassRecord> _passes = [];
+
+  /// 지금 구간(또는 곡)을 끝까지 친 기록들, 오래된 것부터.
+  /// 구간을 새로 정하면 비워져요.
+  List<PassRecord> get passes => List.unmodifiable(_passes);
+
+  /// 아직 기록으로 넘기지 않은, 방금 끝난 바퀴들 (화면이 연습 기록에 더한 뒤 비워요).
+  final List<PassRecord> newPasses = [];
 
   bool _sound;
   bool get sound => _sound;
@@ -219,6 +405,50 @@ class PracticeController extends ChangeNotifier {
     }
   }
 
+  // ── 한 줄씩 튕겨서 확인하기 ──
+
+  StringProbe? _probe;
+  bool _probeOwnsMic = false;
+
+  /// 지금 하고 있는 "한 줄씩 확인". 안 하고 있으면 null.
+  StringProbe? get probe => _probe;
+
+  /// [index]번 칸(안 주면 지금 칸)의 코드를 한 줄씩 튕겨서 확인하기 시작해요.
+  /// 운지를 모르는 코드나 쉬는 칸이면 [MicStatus.unsupported].
+  Future<MicStatus> startProbe([int? index]) async {
+    final at = index ?? _step;
+    if (steps.isEmpty) return MicStatus.unsupported;
+    final expected = _expectedNotes(at);
+    if (expected == null) return MicStatus.unsupported;
+    if (_running) stop();
+    if (_calibrator != null) _endCalibration();
+    if (!_micOn) {
+      final status = await setMic(true);
+      if (status != MicStatus.ok) return status;
+      _probeOwnsMic = true;
+    }
+    _probe = StringProbe(chord: shownChord(at), expected: expected);
+    _startMicLoop();
+    notifyListeners();
+    return MicStatus.ok;
+  }
+
+  /// 화면을 다시 그리라고 알려요 (확인 창에서 "다시"를 눌렀을 때).
+  void refresh() => notifyListeners();
+
+  void endProbe() {
+    if (_probe == null) return;
+    _probe = null;
+    _stopMicLoop();
+    if (_probeOwnsMic) {
+      // 확인하려고 켠 마이크는 다시 꺼요.
+      _probeOwnsMic = false;
+      audio.stopMic();
+      _micOn = false;
+    }
+    notifyListeners();
+  }
+
   // ── 진행 상태 ──
 
   bool _running = false;
@@ -237,10 +467,9 @@ class PracticeController extends ChangeNotifier {
   /// 지금 마디의 몇 번째 박인지 (0부터). 시작 전이면 -1.
   int get beatInBar => _beat < 0 ? -1 : _beat % _beatsPerBar;
 
-  /// 시작 전 예비박이 몇 박 남았는지. 예비박이 아니면 0.
-  int get countIn => _running && _beat < _beatsPerBar
-      ? _beatsPerBar - (_beat < 0 ? 0 : _beat)
-      : 0;
+  /// 예비박이 몇 박 남았는지 (시작 전, 그리고 구간을 되풀이하기 전). 예비박이 아니면 0.
+  int get countIn =>
+      _running && _countingIn ? _countInEnd - (_beat < 0 ? 0 : _beat) : 0;
 
   final Map<int, StepResult> results = {};
 
@@ -259,6 +488,18 @@ class PracticeController extends ChangeNotifier {
   double _stepStartTime = 0;
   double _lastBeatTime = 0;
   bool _countingIn = false;
+
+  /// 예비박이 끝나는 박 번호 (이 박부터 코드를 쳐요).
+  int _countInEnd = 0;
+
+  /// 지금 바퀴가 시작한 칸.
+  int _passStart = 0;
+
+  /// 이번에 시작한 뒤로 구간을 끝까지 친 바퀴 수.
+  int _lapsThisRun = 0;
+
+  /// 다음 칸의 첫 박 바로 앞에서 친 시각 (다음 칸으로 넘어갈 때 그 칸의 첫 타격으로 쳐요).
+  double? _earlyHit;
 
   Timer? _micTimer;
   OnsetDetector? _onsets;
@@ -384,8 +625,19 @@ class PracticeController extends ChangeNotifier {
   void start() {
     if (_running || steps.isEmpty) return;
     if (_calibrator != null) _endCalibration();
-    if (_step >= steps.length - 1 && results.isNotEmpty) _step = 0;
+    if (_probe != null) endProbe();
+    final loop = this.loop;
+    if (loop != null) {
+      // 구간 밖에 있으면 구간의 처음부터.
+      if (_step < loop.$1 || _step > loop.$2) _step = loop.$1;
+    } else if (_step >= steps.length - 1 && results.isNotEmpty) {
+      _step = 0;
+    }
     results.removeWhere((index, _) => index >= _step);
+    _passStart = _step;
+    _lapsThisRun = 0;
+    _earlyHit = null;
+    _countInEnd = _beatsPerBar;
     _summary = null;
     lastTiming = null;
     liveChord = null;
@@ -406,7 +658,15 @@ class PracticeController extends ChangeNotifier {
   void stop() {
     if (!_running) return;
     // 중간에 멈춰도, 그때까지 판정한 것이 있으면 결과를 남겨요.
-    _summary = results.isEmpty ? null : _summarize();
+    if (results.isNotEmpty) {
+      _summary = PracticeSummary.of(results.values);
+      _recordPass(_step, complete: false);
+    } else {
+      // 구간을 다 치고 다음 바퀴를 기다리던 중이면, 방금 친 바퀴가 결과예요.
+      _summary = _loopStart != null && _lapsThisRun > 0
+          ? _passes.last.summary
+          : null;
+    }
     _running = false;
     _beat = -1;
     audio.stop();
@@ -432,8 +692,8 @@ class PracticeController extends ChangeNotifier {
     _beat = beat;
     _lastBeatTime = time;
 
-    if (beat < _beatsPerBar) {
-      // 예비박 한 마디
+    if (_countingIn && beat < _countInEnd) {
+      // 예비박
       notifyListeners();
       return;
     }
@@ -442,7 +702,7 @@ class PracticeController extends ChangeNotifier {
       _stepStartBeat = beat;
       _stepStartTime = time;
       _resetStepListening();
-    } else if (beat - _stepStartBeat >= _beatsPerChord &&
+    } else if (beat - _stepStartBeat >= lengthOf(_step) &&
         !_canHearNext(_step)) {
       if (!_advance(beat, time)) return;
     }
@@ -452,6 +712,22 @@ class PracticeController extends ChangeNotifier {
   /// 지금 칸을 마치고 다음 칸으로 넘어가요. 마지막 칸이었으면 연습을 끝내고 false.
   bool _advance(int beat, double time) {
     _finishStep();
+    final loop = this.loop;
+    if (loop != null && _step >= loop.$2) {
+      // 구간의 끝: 이번 바퀴를 기록하고, 예비박 뒤에 구간의 처음으로 돌아가요.
+      if (_recordPass(_step)) _lapsThisRun++;
+      _earlyHit = null;
+      results.removeWhere((index, _) => index >= loop.$1 && index <= loop.$2);
+      _step = loop.$1;
+      _passStart = _step;
+      _countingIn = true;
+      // 예비박은 적어도 두 박, 그리고 마디의 첫 박(센 박)에서 다시 시작하게 맞춰요.
+      final bar = _beatsPerBar;
+      _countInEnd = ((beat + 2 + bar - 1) ~/ bar) * bar;
+      _resetStepListening();
+      lastTiming = null;
+      return true;
+    }
     if (_step >= steps.length - 1) {
       _finish();
       return false;
@@ -460,43 +736,73 @@ class PracticeController extends ChangeNotifier {
     _stepStartBeat = beat;
     _stepStartTime = time;
     _resetStepListening();
+    // 첫 박 바로 앞에서 친 소리는 이 칸을 조금 일찍 친 거예요.
+    final early = _earlyHit;
+    _earlyHit = null;
+    if (early != null) _noteStart(early);
+    return true;
+  }
+
+  /// 코드를 바꾼 뒤 첫 박에서 이만큼(초) 넘게 지나서 치면 "늦게 바꿨다"고 봐요:
+  /// 4분의 1박, 빠른 곡에서도 적어도 0.12초.
+  static double lateStartWindow(double interval) =>
+      interval * 0.25 > 0.12 ? interval * 0.25 : 0.12;
+
+  /// [index]번 칸에서 "코드를 제때 바꿨는지"를 잴 수 있는지:
+  /// 앞 칸과 코드가 다르고, 이번 바퀴에서 앞 칸부터 이어서 쳤을 때만.
+  bool _measuresStart(int index) =>
+      index > _passStart &&
+      !_followBySound &&
+      !steps[index].isRest &&
+      !steps[index - 1].isRest &&
+      steps[index].chord != steps[index - 1].chord;
+
+  /// 친 순간([at], 보정한 시각)이 지금 칸의 첫 타격이면 얼마나 늦었는지 적어요.
+  void _noteStart(double at) {
+    final interval = 60 / _bpm;
+    // 칸의 마지막 박 끝자락에서 친 것은 다음 칸의 첫 박을 조금 일찍 친 거예요.
+    if (_beat - _stepStartBeat >= lengthOf(_step) - 1 &&
+        at >= _lastBeatTime + interval * 0.75) {
+      _earlyHit = at;
+      return;
+    }
+    if (!_measuresStart(_step)) return;
+    final result = results[_step] ??= StepResult();
+    if (result.startBeats != null) return;
+    final delay = at - _stepStartTime;
+    result.startBeats = delay / interval;
+    result.lateStart = delay > lateStartWindow(interval);
+  }
+
+  /// 방금 친 바퀴([_passStart]부터 [to]까지)를 기록에 남겨요. 판정한 것이 없으면 안 남겨요.
+  bool _recordPass(int to, {bool complete = true}) {
+    final kept = {
+      for (final e in results.entries)
+        if (e.key >= _passStart && e.key <= to) e.key: e.value,
+    };
+    if (kept.isEmpty) return false;
+    final record = PassRecord(
+      from: _passStart,
+      to: to,
+      bpm: _bpm,
+      results: kept,
+      summary: PracticeSummary.of(kept.values),
+      complete: complete,
+    );
+    _passes.add(record);
+    newPasses.add(record);
     return true;
   }
 
   void _finish() {
-    _summary = _summarize();
+    _summary = PracticeSummary.of(results.values);
+    _recordPass(_step);
     _running = false;
     _beat = -1;
     audio.stop();
     _stopMicLoop();
     liveChord = null;
     notifyListeners();
-  }
-
-  PracticeSummary _summarize() {
-    var judged = 0, good = 0, close = 0, strums = 0, onTime = 0;
-    var offsetSum = 0.0;
-    for (final r in results.values) {
-      final c = r.chord;
-      if (c != null) {
-        judged++;
-        if (c.verdict == ChordVerdict.good) good++;
-        if (c.verdict == ChordVerdict.close) close++;
-      }
-      for (final t in r.timings) {
-        strums++;
-        offsetSum += t.offset;
-        if (t.verdict == TimingVerdict.onTime) onTime++;
-      }
-    }
-    return PracticeSummary(
-      judgedChords: judged,
-      goodChords: good,
-      closeChords: close,
-      strums: strums,
-      onTimeStrums: onTime,
-      meanOffsetMs: strums == 0 ? null : (offsetSum / strums * 1000).round(),
-    );
   }
 
   // ── 마이크 판정 ──
@@ -560,6 +866,14 @@ class PracticeController extends ChangeNotifier {
       return;
     }
 
+    final probe = _probe;
+    if (probe != null) {
+      final heard = NoteSpectrum.analyze(frame.samples, frame.sampleRate);
+      final probs = heard == null ? null : _predict(heard.notes);
+      if (probe.add(frame.endTime, hits, probs)) notifyListeners();
+      return;
+    }
+
     if (_countingIn || !_running) return;
     var changed = false;
 
@@ -572,6 +886,7 @@ class PracticeController extends ChangeNotifier {
       (results[_step] ??= StepResult()).timings.add(t);
       lastTiming = t;
       changed = true;
+      _noteStart(hit - latency);
     }
 
     if (frame.endTime - _lastChromaTime >= _chromaEvery) {
@@ -620,18 +935,35 @@ class PracticeController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  /// 판정하려면 적어도 이만큼은 들어야 해요 (한 번이 약 0.09초).
+  /// 코드가 너무 짧거나 소리가 금방 끊겨서 이보다 적게 들었으면 "판정 못 함"으로 남겨요.
+  static const minJudgeFrames = 2;
+
   /// 지금 칸을 마치면서, 그동안 들은 소리를 모아 코드를 판정해요.
   void _finishStep() {
     if (!_micOn) return;
     final expected = _expected(_step);
     if (expected == null) return;
     final result = results[_step] ??= StepResult();
-    result.chord = _judgeMode == JudgeMode.model
+    final frames = _judgeMode == JudgeMode.model
+        ? _noteAccumulator.frames
+        : _chromaFrames;
+    final chord = frames > 0 && frames < minJudgeFrames
+        ? const ChordJudgement(ChordVerdict.unsure)
+        : _judgeMode == JudgeMode.model
         ? StringCheck.judge(
             _noteAccumulator.frames == 0 ? null : _noteAccumulator.heard,
             expected,
             _expectedNotes(_step),
           )
         : ChordJudge.judge(_chromaFrames == 0 ? null : _chromaSum, expected);
+    result.chord = chord;
+    if (!chord.verdict.judged) {
+      // 기타 소리를 확인하지 못한 칸에서 잡힌 "친 순간"은 말소리나 주변 소리일 수
+      // 있어서, 박자와 코드 바꾸기 기록에도 넣지 않아요.
+      result.timings.clear();
+      result.startBeats = null;
+      result.lateStart = null;
+    }
   }
 }

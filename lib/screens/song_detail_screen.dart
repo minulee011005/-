@@ -69,12 +69,20 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   SessionRecord? _lastSession;
   PracticeSummary? _recordedSummary;
 
+  /// 결과 창에 아직 안 보여 준 새 기록이 있는지.
+  bool _hasNewSession = false;
+
+  /// 이번에 시작한 뒤로 구간을 끝까지 친 바퀴가 [_lastSession]에 있는지.
+  bool _lapShown = false;
+  bool _wasRunning = false;
+
   /// 마지막으로 저장한 박자 보정값(초). 바뀌면 바로 저장하려고 기억해 둬요.
   double? _savedLatency;
 
   Future<void> _togglePractice() async {
     final current = _practice;
     if (current != null) {
+      current.stop(); // 치던 중이면 여기까지를 기록에 남겨요.
       _savePractice(current);
       current.removeListener(_onPractice);
       setState(() => _practice = null);
@@ -82,17 +90,21 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       return;
     }
     if (_autoScroll) _toggleAutoScroll();
-    final prefs = await PracticePrefs.load(_song.id);
+    final prefs = await PracticePrefs.load(_song.id, songBpm: _song.bpm);
     final history = await PracticeHistory.load();
     if (!mounted || _practice != null) return;
     _history = history;
     _lastSession = null;
     _recordedSummary = null;
+    _hasNewSession = false;
+    _lapShown = false;
+    _wasRunning = false;
     final audio = widget.practiceAudio ?? createPracticeAudio();
     final controller = PracticeController(
       audio: audio,
-      steps: buildPracticeSteps(_lines),
+      steps: buildPracticeSteps(_lines, beats: _song.beats),
       bpm: prefs.bpm,
+      homeBpm: prefs.homeBpm,
       beatsPerBar: prefs.beatsPerBar,
       beatsPerChord: prefs.beatsPerChord,
       sound: prefs.sound && audio.canPlaySound,
@@ -108,6 +120,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   void _savePractice(PracticeController c) {
     PracticePrefs(
       bpm: c.bpm,
+      homeBpm: c.homeBpm,
       beatsPerBar: c.beatsPerBar,
       beatsPerChord: c.beatsPerChord,
       sound: c.sound,
@@ -124,7 +137,10 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       context,
       controller: c,
       history: _history,
+      songId: _song.id,
       session: _lastSession,
+      // 결과 창에서 악보의 다른 자리로 옮기면 화면도 그 자리를 따라가요.
+      onMove: () => _followedStep = -1,
     );
   }
 
@@ -138,15 +154,33 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       _savedLatency = c.latency;
       _savePractice(c);
     }
+    if (c.running && !_wasRunning) _lapShown = false; // 새로 시작했어요.
+    _wasRunning = c.running;
+    // 방금 끝난 바퀴들을 기록에 더해요 (구간 반복이면 한 바퀴씩).
+    if (c.newPasses.isNotEmpty) {
+      final loop = c.loop;
+      for (final pass in c.newPasses) {
+        final session = _history.addPass(_song.id, c, pass);
+        if (session == null) continue;
+        // 구간을 반복하다 중간에 멈춘 조각보다는, 끝까지 친 마지막 바퀴를 보여 줘요.
+        final piece = loop != null && !pass.complete;
+        if (!piece || !_lapShown) _lastSession = session;
+        if (loop != null && pass.complete) _lapShown = true;
+        _hasNewSession = true;
+      }
+      c.newPasses.clear();
+      _history.save();
+    }
     final summary = c.summary;
     if (summary != null && !identical(summary, _recordedSummary)) {
       _recordedSummary = summary;
-      final session = _history.addRun(_song.id, c);
-      if (session != null) {
-        _lastSession = session;
-        _history.save();
+      if (_hasNewSession) {
+        _hasNewSession = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _practice == c) _showCoach();
+          // 그사이에 다시 시작했으면 띄우지 않아요.
+          if (mounted && _practice == c && identical(c.summary, summary)) {
+            _showCoach();
+          }
         });
       }
     }
@@ -168,6 +202,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   void dispose() {
     final practice = _practice;
     if (practice != null) {
+      practice.stop(); // 치던 중이면 여기까지를 기록에 남겨요.
       _savePractice(practice);
       practice.removeListener(_onPractice);
       practice.dispose();
@@ -259,6 +294,16 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   }
 
   String _signed(int n) => n > 0 ? '+$n' : '$n';
+
+  /// 코드마다의 길이 (곡에 적혀 있고, 악보의 코드 수와 맞을 때만).
+  List<int?>? get _stepBeats {
+    final beats = _song.beats;
+    if (beats == null) return null;
+    final steps = buildPracticeSteps(_lines, beats: beats);
+    return steps.any((s) => s.beats != null)
+        ? [for (final s in steps) s.beats]
+        : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -379,6 +424,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   useFlats: useFlats,
                   fontSize: _fontSize,
                   inlineDiagrams: _showDiagrams,
+                  stepBeats: _stepBeats,
                 )
               else
                 ListenableBuilder(
@@ -391,9 +437,17 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                     inlineDiagrams: _showDiagrams,
                     activeStep: practice.steps.isEmpty ? null : practice.step,
                     activeKey: _activeKey,
+                    stepBeats: _stepBeats,
+                    loop: practice.loop,
+                    loopAnchor: practice.loopAnchor,
+                    onStepTap: practice.selectingLoop
+                        ? practice.pickLoopStep
+                        : null,
                     marks: {
                       for (final e in practice.results.entries)
-                        if (e.value.chord != null)
+                        // 소리가 안 들렸거나 판정하지 못한 칸은 틀렸다고 칠하지 않아요.
+                        if (e.value.chord != null &&
+                            e.value.chord!.verdict.judged)
                           e.key: switch (e.value.chord!.verdict) {
                             ChordVerdict.good => SheetMark.good,
                             ChordVerdict.close => SheetMark.close,
