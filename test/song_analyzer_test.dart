@@ -32,7 +32,77 @@ Float32List playBars(
   return out;
 }
 
+/// 박마다 소리가 커지는 정도를 흉내 낸 값. [strong]박마다 한 번은 세게 쳐요.
+/// (드럼이 섞이면 이렇게 두 박·네 박마다 센 박이 생겨요.)
+Float64List pulses({
+  required double bpm,
+  required double hopSeconds,
+  int strong = 1,
+  double weak = 0.3,
+  double seconds = 30,
+}) {
+  final out = Float64List((seconds / hopSeconds).round());
+  final beat = 60 / bpm / hopSeconds;
+  for (var k = 0; k * beat < out.length - 2; k++) {
+    final i = (0.5 / hopSeconds + k * beat).round();
+    if (i + 1 >= out.length) break;
+    final level = k % strong == 0 ? 1.0 : weak;
+    out[i] += level;
+    out[i + 1] += level * 0.4;
+  }
+  return out;
+}
+
 void main() {
+  group('빠르기 찾기', () {
+    const hop = 0.0116;
+
+    test('두 박마다 센 박이 있어도 절반 빠르기로 잡지 않아요', () {
+      // 150 BPM인데 두 박마다 세게 → 75 BPM으로 보이기 쉬워요.
+      final found = SongAnalyzer.estimateTempo(
+        pulses(bpm: 150, hopSeconds: hop, strong: 2, weak: 0.15),
+        hop,
+      );
+      expect(found!.$1, closeTo(150, 4));
+    });
+
+    test('너무 빠르게 잡힌 빠르기는 절반으로 접어요', () {
+      // 92 BPM인데 박 사이(8분음표)도 같은 세기로 쳐서 184 BPM으로 보여요.
+      final found = SongAnalyzer.estimateTempo(
+        pulses(bpm: 184, hopSeconds: hop),
+        hop,
+      );
+      expect(found!.$1, closeTo(92, 3));
+    });
+
+    test('보통 빠르기는 그대로 둬요', () {
+      for (final bpm in [84.0, 100.0, 120.0, 140.0, 150.0]) {
+        final found = SongAnalyzer.estimateTempo(
+          pulses(bpm: bpm, hopSeconds: hop),
+          hop,
+        );
+        expect(found!.$1, closeTo(bpm, bpm * 0.03), reason: '$bpm BPM');
+      }
+    });
+
+    test('찾은 빠르기는 항상 접는 범위 안이에요', () {
+      for (final bpm in [62.0, 70.0, 78.0, 176.0, 188.0]) {
+        final found = SongAnalyzer.estimateTempo(
+          pulses(bpm: bpm, hopSeconds: hop),
+          hop,
+        );
+        expect(
+          found!.$1,
+          inInclusiveRange(
+            SongAnalyzer.foldLowBpm * 0.95,
+            SongAnalyzer.foldHighBpm * 1.05,
+          ),
+          reason: '$bpm BPM',
+        );
+      }
+    });
+  });
+
   group('음원에서 코드 뽑기', () {
     test('빠르기와 마디마다의 코드를 찾아요', () async {
       const bars = ['C', 'G', 'Am', 'F', 'C', 'G', 'Am', 'F'];

@@ -137,6 +137,25 @@ void addDrums(
   }
 }
 
+/// 빠르기 비율을 흔한 배수 이름으로 (±4% 안이면 그 배수, 아니면 '기타').
+String ratioName(double ratio) {
+  const known = {
+    '0.33': 1 / 3,
+    '0.50': 0.5,
+    '0.67': 2 / 3,
+    '0.75': 0.75,
+    '1.00': 1.0,
+    '1.33': 4 / 3,
+    '1.50': 1.5,
+    '2.00': 2.0,
+    '3.00': 3.0,
+  };
+  for (final e in known.entries) {
+    if ((ratio / e.value - 1).abs() <= 0.04) return e.key;
+  }
+  return '기타';
+}
+
 class Score {
   var files = 0, tempoExact = 0, tempoOctave = 0, failed = 0;
   var majminTime = 0.0, majminRight = 0.0; // 박마다의 코드
@@ -172,6 +191,8 @@ Future<void> main(List<String> args) async {
 
   final total = Score();
   final byStyle = <String, Score>{};
+  // 찾은 빠르기 ÷ 정답 빠르기 → (곡 수, 정답 빠르기들). 어떻게 틀리는지 보려는 거예요.
+  final ratios = <String, List<int>>{};
   final watch = Stopwatch()..start();
   var audioSeconds = 0.0;
 
@@ -228,6 +249,9 @@ Future<void> main(List<String> args) async {
         continue;
       }
       final ratio = result.bpm / tempo;
+      if (identical(score, total)) {
+        ratios.putIfAbsent(ratioName(ratio), () => []).add(tempo.round());
+      }
       if ((ratio - 1).abs() <= 0.04) score.tempoExact++;
       if ([
         1.0,
@@ -300,6 +324,11 @@ Future<void> main(List<String> args) async {
     print(byStyle[style]!.line(style));
   }
   print(total.line('전체'));
+  print('찾은 빠르기 ÷ 정답 빠르기:');
+  for (final name in ratios.keys.toList()..sort()) {
+    final list = ratios[name]!..sort();
+    print('  $name배: ${list.length}곡 (정답 ${list.first}~${list.last} BPM)');
+  }
   print(
     '분석 못 한 곡 ${total.failed}곡, '
     '소리 ${audioSeconds.toStringAsFixed(0)}초를 '

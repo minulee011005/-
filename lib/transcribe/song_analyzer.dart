@@ -71,6 +71,12 @@ class SongAnalyzer {
   static const tempoCenter = 120.0;
   static const tempoWidth = 1.0; // 옥타브(2배) 단위
 
+  /// 찾은 빠르기가 이 범위를 벗어나면 두 배나 절반으로 접어요.
+  /// 드럼이 섞인 음원은 박을 절반이나 두 배로 잡기 쉬운데, 그때 나오는 값이
+  /// 대개 이 범위 밖이에요. (GuitarSet·GTZAN 곡으로 견줘서 고른 값)
+  static const foldLowBpm = 80.0;
+  static const foldHighBpm = 170.0;
+
   /// 박 자리를 찾을 때 간격이 일정한 것을 얼마나 중요하게 볼지.
   static const beatTightness = 300.0;
 
@@ -461,9 +467,9 @@ class SongAnalyzer {
       return (60 / (lag * hopSeconds), bestPhase * hopSeconds);
     }
 
-    final found = [refine(bestLag)];
-    for (final ratio in const [2 / 3, 3 / 4, 4 / 3, 3 / 2]) {
-      // 빠르기가 ratio배면 간격은 1/ratio배. 그 언저리에서 가장 높은 곳을 봐요.
+    // 빠르기가 ratio배인 언저리(±5%)에서 점수가 가장 높은 간격. 없으면 0.
+    int peakNear(double ratio) {
+      // 빠르기가 ratio배면 간격은 1/ratio배예요.
       final center = bestLag / ratio;
       var peak = 0;
       for (
@@ -474,6 +480,27 @@ class SongAnalyzer {
         final score = scores[lag];
         if (score != null && (peak == 0 || score > scores[peak]!)) peak = lag;
       }
+      return peak;
+    }
+
+    // 너무 느리거나 빠르게 나왔으면 두 배·절반 쪽 봉우리로 옮겨요.
+    final bestBpm = 60 / (bestLag * hopSeconds);
+    final fold = bestBpm < foldLowBpm
+        ? 2.0
+        : bestBpm > foldHighBpm
+        ? 0.5
+        : 1.0;
+    if (fold != 1) {
+      final folded = peakNear(fold);
+      if (folded != 0 && scores[folded]! > 0) {
+        bestLag = folded;
+        bestScore = scores[folded]!;
+      }
+    }
+
+    final found = [refine(bestLag)];
+    for (final ratio in const [2 / 3, 3 / 4, 4 / 3, 3 / 2]) {
+      final peak = peakNear(ratio);
       if (peak != 0 && scores[peak]! >= retimeMinScore * bestScore) {
         found.add(refine(peak));
       }
