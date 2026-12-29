@@ -159,6 +159,15 @@ List<PracticeStep> stepsOf(String sheet) =>
 
 void main() {
   group('코드 구성음', () {
+    test('코드 종류까지 아는 코드와 3화음으로만 판정하는 코드를 가른다', () {
+      for (final chord in ['G', 'Am7', 'C#7sus4', 'Eadd9/G#', 'G(High)']) {
+        expect(ChordTones.knows(chord), isTrue, reason: chord);
+      }
+      expect(ChordTones.knows('G7#9b13'), isFalse);
+      expect(ChordTones.parse('G7#9b13'), isNotNull); // 그래도 G 3화음으로는 판정해요
+      expect(ChordTones.knows('가사'), isFalse);
+    });
+
     test('코드 이름에서 음을 뽑는다', () {
       expect(ChordTones.parse('C')!.$1, [0, 4, 7]);
       expect(ChordTones.parse('Am7')!.$1, [9, 0, 4, 7]);

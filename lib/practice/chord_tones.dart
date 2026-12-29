@@ -50,6 +50,27 @@ class ChordTones {
   ///
   /// 돌려주는 값: (음이름 번호 목록 — 맨 앞이 근음, 분수 코드의 베이스 음)
   static (List<int>, int?)? parse(String chord) {
+    final split = _split(chord);
+    if (split == null) return null;
+    final (root, quality, bass) = split;
+    // 모르는 종류는 메이저/마이너 3화음으로 봐요.
+    final intervals =
+        _intervals[quality] ??
+        _intervals[quality.startsWith('m') && !quality.startsWith('maj')
+            ? 'm'
+            : '']!;
+    return ([for (final i in intervals) (root + i) % 12], bass);
+  }
+
+  /// 코드 종류(7, sus4 등)까지 아는 코드인지. 모르는 종류는 3화음으로만 판정해요.
+  /// 실제 곡에 모르는 코드가 있는지 확인할 때 써요 (tool/check_songs.dart).
+  static bool knows(String chord) {
+    final split = _split(chord);
+    return split != null && _intervals.containsKey(split.$2);
+  }
+
+  /// 코드 이름을 (근음, 종류, 분수 코드의 베이스 음)으로 나눠요. 코드가 아니면 null.
+  static (int, String, int?)? _split(String chord) {
     var name = chord.replaceAll(
       RegExp(r'\(\s*high\s*\)', caseSensitive: false),
       '',
@@ -65,17 +86,10 @@ class ChordTones {
     if (m == null) return null;
     final root = ChordTransposer.noteIndex(m.group(1)!);
     if (root == null) return null;
-    final quality = _normalize(m.group(2)!);
-    // 모르는 종류는 메이저/마이너 3화음으로 봐요.
-    final intervals =
-        _intervals[quality] ??
-        _intervals[quality.startsWith('m') && !quality.startsWith('maj')
-            ? 'm'
-            : '']!;
     final bass = parts.length == 2
         ? ChordTransposer.noteIndex(parts[1].trim())
         : null;
-    return ([for (final i in intervals) (root + i) % 12], bass);
+    return (root, _normalize(m.group(2)!), bass);
   }
 
   static String _normalize(String q) => switch (q) {
