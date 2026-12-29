@@ -178,7 +178,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         _hasNewSession = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           // 그사이에 다시 시작했으면 띄우지 않아요.
-          if (mounted && _practice == c && identical(c.summary, summary)) {
+          // 한 줄씩 확인이나 구간 고르기를 하려고 멈춘 거면 그 위에 결과 창을 겹치지 않아요.
+          if (mounted &&
+              _practice == c &&
+              identical(c.summary, summary) &&
+              c.probe == null &&
+              !c.calibrating &&
+              !c.selectingLoop) {
             _showCoach();
           }
         });

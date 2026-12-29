@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'dsp/note_spectrum.dart';
 import 'model/note_model.dart';
 import 'string_check.dart';
 
@@ -52,6 +53,17 @@ class StringProbe {
   /// (버튼 누르는 소리, 앞줄의 남은 소리에 속지 않게).
   static const armDelay = 0.4;
 
+  /// 치기 이만큼(초) 전까지의 소리만 "치기 전에 울리던 소리"로 봐요
+  /// (그보다 뒤의 조각에는 친 소리가 이미 섞였을 수 있어요).
+  static const beforeGap = 0.05;
+
+  /// 치기 전의 소리를 이만큼(초)까지 기억해요.
+  static const beforeSeconds = 0.5;
+
+  /// 다른 줄의 음이 치기 전보다 이 배수 넘게 커져야 "그 줄을 쳤다"고 봐요.
+  /// 앞에 튕긴 줄이 그냥 계속 울리는 것(점점 작아져요)과 가르는 기준이에요.
+  static const rise = 2.0;
+
   /// 음이 안 들린 채 이만큼 연달아 쳐야 "안 울려요"라고 해요. 주변 소리 한 번이나
   /// 살짝 스친 것만으로 틀렸다고 하지 않고, 먼저 한 번 더 튕겨 보라고 해요.
   static const mutedStrikes = 2;
@@ -66,6 +78,16 @@ class StringProbe {
   final Map<int, ProbeReading> readings = {};
 
   final _heard = NoteAccumulator();
+
+  /// 아직 치기 전에 들린 소리 (시각, 음마다의 크기; 조용했으면 null).
+  /// 앞에 튕긴 줄이 아직 울리고 있는지 알려고 잠깐 기억해 둬요.
+  final _idle = <(double, Float64List?)>[];
+
+  /// 이번에 치기 직전에 울리고 있던 음들의 크기. 모르면 null.
+  Float64List? _before;
+
+  /// 친 뒤에 들린 음들의 크기 (가장 컸을 때). 모르면 null.
+  Float64List? _after;
   double? _hitTime;
   double? _armedAt;
   int _unclearHits = 0;
@@ -106,6 +128,9 @@ class StringProbe {
   }
 
   void _rearm() {
+    _idle.clear();
+    _before = null;
+    _after = null;
     _hitTime = null;
     _armedAt = null;
     _unclearHits = 0;
@@ -115,7 +140,14 @@ class StringProbe {
   ///
   /// [hits]: 이 조각에서 찾은 "친 순간"들의 시각.
   /// [probs]: 음마다 울릴 확률 (조용해서 분석하지 못했으면 null).
-  bool add(double endTime, List<double> hits, Float64List? probs) {
+  /// [levels]: 음마다의 실제 크기 ([NoteSpectrum.levels]). 주면 앞에 튕긴 줄이
+  /// 아직 울리는 소리를 "옆줄을 쳤다"로 잘못 보지 않아요.
+  bool add(
+    double endTime,
+    List<double> hits,
+    Float64List? probs, {
+    Float64List? levels,
+  }) {
     final string = current;
     if (string == null) return false;
     final hit = _hitTime;
@@ -125,11 +157,29 @@ class StringProbe {
         if (h < armed + armDelay) continue;
         _hitTime = h;
         _heard.reset();
+        // 치기 조금 전의 소리를 남겨 둬요 (친 소리가 섞이기 전의 것).
+        _before = null;
+        _after = null;
+        for (final (at, old) in _idle) {
+          if (at > h - beforeGap) continue;
+          final before = _before ??= Float64List(NoteSpectrum.size);
+          if (old != null) _raise(before, old);
+        }
+        _idle.clear();
         return true;
+      }
+      if (probs == null || levels != null) {
+        _idle.add((endTime, levels));
+        _idle.removeWhere((e) => endTime - e.$1 > beforeSeconds);
       }
       return false;
     }
-    if (probs != null && endTime >= hit + settle) _heard.add(probs);
+    if (probs != null && endTime >= hit + settle) {
+      _heard.add(probs);
+      if (levels != null) {
+        _raise(_after ??= Float64List(NoteSpectrum.size), levels);
+      }
+    }
     if (endTime < hit + listenSeconds) return false;
     final reading = _decide(string);
     _hitTime = null;
@@ -141,6 +191,18 @@ class StringProbe {
     _unclearHits = 0;
     readings[string] = reading;
     return true;
+  }
+
+  /// [levels]는 [NoteSpectrum.notes]와 같은 칸 순서예요 (모델 출력과 달라요).
+  static double _level(Float64List levels, int midi) {
+    final i = midi - NoteSpectrum.lowMidi;
+    return i < 0 || i >= levels.length ? 0 : levels[i];
+  }
+
+  static void _raise(Float64List into, Float64List from) {
+    for (var i = 0; i < into.length && i < from.length; i++) {
+      if (from[i] > into[i]) into[i] = from[i];
+    }
   }
 
   ProbeReading _decide(int string) {
@@ -158,8 +220,14 @@ class StringProbe {
           return ProbeReading(string, ProbeState.wrongPitch, offset: d);
         }
       }
+      // 앞에 튕긴 줄이 아직 울리고 있는 소리는 "옆줄을 쳤다"로 보지 않아요.
+      // 이번에 쳐서 치기 전보다 뚜렷이 커진 음만 쳐요 (크기를 모르면 예전대로).
+      final before = _before, after = _after;
       for (final other in wanted) {
-        if (other != midi && NoteModel.at(heard, other) >= clear) {
+        if (other == midi || NoteModel.at(heard, other) < clear) continue;
+        if (before == null ||
+            after == null ||
+            _level(after, other) > _level(before, other) * rise) {
           return ProbeReading(string, ProbeState.otherString);
         }
       }

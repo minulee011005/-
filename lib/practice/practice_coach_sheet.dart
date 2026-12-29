@@ -83,7 +83,9 @@ Future<void> showCoachSheet(
               Text(
                 [
                   ?range,
-                  '${session.bpm.round()} BPM',
+                  session.steady
+                      ? '${session.bpm.round()} BPM'
+                      : '도중에 빠르기를 바꿈 (끝: ${session.bpm.round()} BPM)',
                   if (laps > 0) '이 구간 $laps바퀴째',
                   if (!session.complete) '중간에 멈춤',
                 ].join(' · '),
@@ -106,8 +108,11 @@ Future<void> showCoachSheet(
                     value: session.chords == 0
                         ? '-'
                         : '${session.goodChords}/${session.chords}',
+                    // 일부만 들렸으면 맞은 비율 대신 실제로 판정한 수를 알려 줘요.
                     note: session.chords == 0
                         ? ''
+                        : !session.observedEnough
+                        ? '${session.playable}개 중 ${session.chords}개 판정'
                         : '${percent(session.goodChords / session.chords)} 맞음',
                   ),
                   const SizedBox(width: 10),

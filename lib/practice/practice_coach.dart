@@ -19,6 +19,25 @@ class ChordStat {
 
   double get rate => tries == 0 ? 0 : good / tries;
 
+  /// 횟수가 이만큼을 넘으면 지금까지의 기록을 절반으로 줄여요.
+  /// 오래전에 많이 틀린 것이 끝없이 남지 않고, 요즘 친 것이 더 크게 보이게 하려는 거예요.
+  static const window = 24;
+
+  /// 코드를 한 번 판정한 결과를 더해요. [bad]: 제대로 안 울린 줄 번호들.
+  void add({required bool good, Iterable<int> bad = const []}) {
+    tries++;
+    if (good) this.good++;
+    for (final string in bad) {
+      badStrings[string] = (badStrings[string] ?? 0) + 1;
+    }
+    if (tries > window) {
+      tries ~/= 2;
+      this.good ~/= 2;
+      badStrings.updateAll((_, n) => n ~/ 2);
+      badStrings.removeWhere((_, n) => n == 0);
+    }
+  }
+
   /// 가장 자주 안 울린 줄. 전체의 3분의 1 넘게 틀린 줄만 알려 줘요.
   int? get worstString {
     int? worst;
@@ -152,9 +171,14 @@ class SessionRecord {
     this.starts = 0,
     this.lateStarts = 0,
     this.complete = true,
+    this.steady = true,
+    this.playable = 0,
+    this.sig,
   });
 
   final String songId;
+
+  /// 마칠 때의 빠르기. [steady]가 false면 도중에 바꾼 것이라 이 값으로만 친 게 아니에요.
   final double bpm;
   final int chords, goodChords, strums, onTime;
   final int meanOffsetMs;
@@ -168,6 +192,33 @@ class SessionRecord {
   /// 구간(또는 곡)을 끝까지 쳤는지.
   final bool complete;
 
+  /// 처음부터 끝까지 같은 빠르기로 쳤는지 (치는 도중에 빠르기를 바꾸지 않았는지).
+  /// 옛 기록에는 없어서 true로 읽어요.
+  final bool steady;
+
+  /// 쳐야 했던 코드 수 (쉼 제외). 옛 기록에는 없어서 0 (모름).
+  final int playable;
+
+  /// 친 범위의 코드들을 줄인 값. 악보를 고쳐서 같은 자리의 코드가 달라졌으면 이 값도 달라져요.
+  /// 옛 기록에는 없어요.
+  final int? sig;
+
+  /// [steps]의 [from]번부터 [to]번까지 코드 이름과 길이를 줄인 값.
+  static int signature(List<PracticeStep> steps, int from, int to) {
+    // 실행할 때마다, 기기마다 같은 값이 나오게 직접 계산해요 (FNV-1a).
+    var h = 0x811c9dc5;
+    void mix(int v) => h = ((h ^ (v & 0xff)) * 0x01000193) & 0xffffffff;
+    for (var i = from; i <= to && i < steps.length; i++) {
+      steps[i].chord.codeUnits.forEach(mix);
+      mix(0);
+      mix(steps[i].beats ?? 0);
+    }
+    return h;
+  }
+
+  /// 쳐야 했던 코드를 충분히 판정했는지. 쳐야 했던 수를 모르면 true.
+  bool get observedEnough => PracticeSummary.enough(chords, playable);
+
   /// 코드를 맞게 친 비율. 판정한 코드가 너무 적으면 null.
   double? get chordRate => chords >= 4 ? goodChords / chords : null;
 
@@ -175,6 +226,7 @@ class SessionRecord {
   double? get timingRate => strums >= 8 ? onTime / strums : null;
 
   /// 같은 곡의 같은 구간을 같은 빠르기로 끝까지 친 기록인지 (견줄 수 있는지).
+  /// 도중에 빠르기를 바꾼 기록은 어느 빠르기와도 견주지 않아요.
   bool sameTaskAs(SessionRecord other) =>
       songId == other.songId &&
       from != null &&
@@ -182,6 +234,10 @@ class SessionRecord {
       to == other.to &&
       complete &&
       other.complete &&
+      steady &&
+      other.steady &&
+      // 그사이에 악보를 고쳐서 그 자리의 코드가 달라졌으면 같은 연습이 아니에요.
+      (sig == null || other.sig == null || sig == other.sig) &&
       bpm.round() == other.bpm.round();
 
   Map<String, Object?> toJson() => {
@@ -197,6 +253,9 @@ class SessionRecord {
     if (starts > 0) 'starts': starts,
     if (lateStarts > 0) 'late': lateStarts,
     if (!complete) 'done': false,
+    if (!steady) 'mixed': true,
+    if (playable > 0) 'of': playable,
+    'sig': ?sig,
   };
 
   factory SessionRecord.fromJson(Map<String, Object?> j) => SessionRecord(
@@ -212,6 +271,9 @@ class SessionRecord {
     starts: (j['starts'] as num?)?.toInt() ?? 0,
     lateStarts: (j['late'] as num?)?.toInt() ?? 0,
     complete: j['done'] as bool? ?? true,
+    steady: !(j['mixed'] as bool? ?? false),
+    playable: (j['of'] as num?)?.toInt() ?? 0,
+    sig: (j['sig'] as num?)?.toInt(),
   );
 }
 
@@ -270,14 +332,15 @@ class PracticeHistory {
   /// 코드 이름 → 기록.
   final Map<String, ChordStat> chords;
 
-  /// 최근 연습들 (오래된 것부터, 최대 [maxSessions]개).
+  /// 최근 연습들 (오래된 것부터. 곡마다 [maxSessionsPerSong]개, 모두 합쳐 [maxSessions]개까지).
   final List<SessionRecord> sessions;
 
   /// 곡 id → (악보의 몇 번째 코드인지 → 그 자리의 기록).
   /// 최근에 연습한 곡 [maxSongs]개만 남겨요.
   final Map<String, Map<int, SpotStat>> spots;
 
-  static const maxSessions = 50;
+  static const maxSessions = 400;
+  static const maxSessionsPerSong = 40;
   static const maxSongs = 30;
   static const _key = 'practice.history';
 
@@ -293,7 +356,13 @@ class PracticeHistory {
         to: keys.last,
         bpm: c.bpm,
         results: c.results,
-        summary: PracticeSummary.of(c.results.values),
+        summary: PracticeSummary.of(
+          c.results.values,
+          playable: [
+            for (var i = keys.first; i <= keys.last; i++)
+              if (!c.steps[i].isRest) i,
+          ].length,
+        ),
       ),
     );
   }
@@ -315,12 +384,10 @@ class PracticeHistory {
       final verdict = result.chord?.verdict;
       final judged = verdict != null && verdict.judged;
       if (judged) {
-        final stat = chords[c.shownChord(index)] ??= ChordStat();
-        stat.tries++;
-        if (verdict == ChordVerdict.good) stat.good++;
-        for (final s in result.chord!.badStrings) {
-          stat.badStrings[s.string] = (stat.badStrings[s.string] ?? 0) + 1;
-        }
+        (chords[c.shownChord(index)] ??= ChordStat()).add(
+          good: verdict == ChordVerdict.good,
+          bad: result.chord!.badStrings.map((s) => s.string),
+        );
       }
       if (!judged && result.lateStart == null) return;
       final chord = c.steps[index].chord;
@@ -345,8 +412,22 @@ class PracticeHistory {
       starts: summary.starts,
       lateStarts: summary.lateStarts,
       complete: pass.complete,
+      steady: pass.steady,
+      playable: summary.playable,
+      sig: SessionRecord.signature(c.steps, pass.from, pass.to),
     );
     sessions.add(record);
+    // 한 곡을 구간 반복으로 오래 쳐도 (한 바퀴가 기록 하나) 다른 곡의 기록을 밀어내지 않게,
+    // 곡마다 따로 세어서 오래된 것부터 지워요.
+    var mine = sessions.where((s) => s.songId == songId).length;
+    for (var i = 0; mine > maxSessionsPerSong && i < sessions.length;) {
+      if (sessions[i].songId == songId) {
+        sessions.removeAt(i);
+        mine--;
+      } else {
+        i++;
+      }
+    }
     if (sessions.length > maxSessions) {
       sessions.removeRange(0, sessions.length - maxSessions);
     }
@@ -529,6 +610,19 @@ class CoachAdvice {
     final ready =
         (chord == null || chord >= raiseChordRate) &&
         (timing == null || timing >= raiseTimingRate);
+    if (ready && !s.observedEnough) {
+      // 일부만 들렸는데 "잘 쳤다"고 하지 않아요. 실제로 확인한 만큼만 말해요.
+      return CoachAdvice(
+        message:
+            '코드 ${s.playable}개 중 ${s.chords}개를 판정했어요. '
+            '나머지는 소리를 알아듣지 못했어요. 같은 빠르기로 한 번 더 쳐 봐요.$lean',
+      );
+    }
+    if (ready && !s.steady) {
+      return CoachAdvice(
+        message: '도중에 빠르기를 바꿨어요. 한 가지 빠르기로 끝까지 쳐 보면 다음 연습을 추천해 드릴게요.$lean',
+      );
+    }
     if (ready) {
       final bpm = (s.bpm + 5).clamp(
         PracticeController.minBpm,
@@ -620,18 +714,25 @@ class NextAction {
     ];
     // 구간을 잡기만 하고 아직 한 바퀴도 안 쳤으면 아래의 다른 추천으로 넘어가요.
     if (laps.isNotEmpty) {
+      // 잘 친 바퀴: 쳐야 하는 코드를 충분히 판정했고, 판정한 것이 다 맞고, 늦게 바꾼 곳이 없어요.
       bool clean(PracticeSummary s) =>
           s.judgedChords > 0 &&
+          s.observedEnough &&
           s.goodChords + s.closeChords == s.judgedChords &&
           s.lateStarts == 0;
-      bool rough(PracticeSummary s) =>
-          s.judgedChords > 0 &&
-              (s.judgedChords - s.goodChords - s.closeChords) * 2 >=
-                  s.judgedChords ||
-          s.starts > 0 && s.lateStarts * 2 >= s.starts;
+      // 많이 놓친 바퀴: 쳐야 하는 코드의 절반 넘게 틀렸거나, 바꾼 곳의 절반 넘게 늦었어요.
+      // 판정하지 못한 칸은 틀린 것으로 세지 않아요.
+      bool rough(PracticeSummary s) {
+        final missed = s.judgedChords - s.goodChords - s.closeChords;
+        final of = s.playable > 0 ? s.playable : s.judgedChords;
+        return missed > 0 && missed * 2 >= of ||
+            s.starts > 0 && s.lateStarts * 2 >= s.starts;
+      }
+
       var cleanRun = 0, roughRun = 0;
       for (final p in laps.reversed) {
-        if (p.bpm.round() != bpm) break;
+        // 도중에 빠르기를 바꾼 바퀴는 어느 빠르기의 기록도 아니에요.
+        if (!p.steady || p.bpm.round() != bpm) break;
         if (clean(p.summary) && roughRun == 0) {
           cleanRun++;
         } else if (rough(p.summary) && cleanRun == 0) {
@@ -670,9 +771,16 @@ class NextAction {
           bpm: slower.toDouble(),
         );
       }
+      final last = laps.last;
+      final seen = last.summary;
       return NextAction(
         label: '이 구간을 같은 빠르기로 한 번 더',
-        reason: cleanRun == 1
+        reason: !last.steady
+            ? '방금 바퀴는 도중에 빠르기를 바꿨어요. $bpm BPM으로 끝까지 쳐 봐요.'
+            : !seen.observedEnough
+            ? '방금 바퀴는 코드 ${seen.playable}개 중 ${seen.judgedChords}개를 판정했어요. '
+                  '나머지는 소리를 알아듣지 못했어요. 마이크 가까이에서 또렷하게 쳐 보세요.'
+            : cleanRun == 1
             ? '방금 바퀴는 잘 쳤어요. 한 바퀴 더 잘 치면 빠르기를 올려요.'
             : '아직 고르지 않아요. 같은 빠르기로 몇 바퀴 더 쳐 봐요.',
       );

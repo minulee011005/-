@@ -48,6 +48,7 @@ class PracticeSummary {
     this.unheardChords = 0,
     this.starts = 0,
     this.lateStarts = 0,
+    this.playable = 0,
   });
 
   /// 소리로 판정한 코드 수와 그 가운데 맞은/비슷한 수.
@@ -66,8 +67,22 @@ class PracticeSummary {
   /// 평균 박자 오차(ms). 음수면 빠른 편, 양수면 느린 편.
   final int? meanOffsetMs;
 
-  /// 칸마다의 판정을 모아 요약해요.
-  factory PracticeSummary.of(Iterable<StepResult> results) {
+  /// 이 범위에서 쳐야 했던 코드 수 (쉼은 빼요. 결과가 하나도 없는 칸도 들어가요).
+  /// 모르면 0.
+  final int playable;
+
+  /// 쳐야 했던 코드 가운데 판정한 것이 이 비율은 돼야 "잘 쳤다"·"빠르기를 올려요"라고 해요.
+  /// 일부만 들린 것을 전부 잘 친 것으로 착각하지 않으려는 거예요.
+  static const enoughShare = 0.75;
+
+  /// 쳐야 했던 코드를 충분히 판정했는지. 쳐야 했던 수를 모르면 true.
+  bool get observedEnough => enough(judgedChords, playable);
+
+  static bool enough(int judged, int playable) =>
+      playable <= 0 || judged >= playable * enoughShare;
+
+  /// 칸마다의 판정을 모아 요약해요. [playable]: 그 범위에서 쳐야 했던 코드 수.
+  factory PracticeSummary.of(Iterable<StepResult> results, {int playable = 0}) {
     var judged = 0, good = 0, close = 0, strums = 0, onTime = 0, unheard = 0;
     var starts = 0, lateStarts = 0;
     var offsetSum = 0.0;
@@ -99,6 +114,7 @@ class PracticeSummary {
       unheardChords: unheard,
       starts: starts,
       lateStarts: lateStarts,
+      playable: playable,
     );
   }
 }
@@ -112,6 +128,7 @@ class PassRecord {
     required this.results,
     required this.summary,
     this.complete = true,
+    this.steady = true,
   });
 
   /// 친 칸의 범위 (둘 다 포함).
@@ -119,7 +136,14 @@ class PassRecord {
 
   /// 구간(또는 곡)을 끝까지 쳤는지. 중간에 멈췄으면 false.
   final bool complete;
+
+  /// 이 바퀴를 마칠 때의 빠르기.
   final double bpm;
+
+  /// 처음부터 끝까지 같은 빠르기로 쳤는지. 치는 도중에 빠르기를 바꿨으면 false
+  /// (바꿨다가 되돌려도 false). 예비박에서 바꾼 것은 괜찮아요.
+  /// false인 바퀴는 "[bpm]으로 친 기록"으로 세거나 견주지 않아요.
+  final bool steady;
 
   /// 칸마다의 판정.
   final Map<int, StepResult> results;
@@ -148,7 +172,7 @@ class PracticeController extends ChangeNotifier {
     bool? sound,
     this._judgeMode = JudgeMode.model,
     Float64List Function(Float64List notes)? predict,
-  }) : _predict = predict ?? NoteModel.instance.predict,
+  }) : _listener = NoteListener(predict),
        _bpm = bpm.clamp(minBpm, maxBpm),
        _homeBpm = (homeBpm ?? bpm).clamp(minBpm, maxBpm),
        _beatsPerBar = beatsPerBar,
@@ -162,7 +186,8 @@ class PracticeController extends ChangeNotifier {
   final List<PracticeStep> steps;
 
   /// 음별 세기를 받아 음마다 울릴 확률을 내는 함수 (기본은 앱에 든 학습 모델).
-  final Float64List Function(Float64List notes) _predict;
+  /// 소리 조각을 모델에 넣어 줘요 (바로 앞 조각과 함께).
+  final NoteListener _listener;
 
   JudgeMode _judgeMode;
   JudgeMode get judgeMode => _judgeMode;
@@ -363,7 +388,7 @@ class PracticeController extends ChangeNotifier {
     if (_calibrator != null) _endCalibration();
     if (!_micOn) {
       final status = await setMic(true);
-      if (status != MicStatus.ok) return status;
+      if (status != MicStatus.ok || _disposed) return status;
       _calibrationOwnsMic = true;
     }
     calibrationOk = null;
@@ -424,10 +449,11 @@ class PracticeController extends ChangeNotifier {
     if (_calibrator != null) _endCalibration();
     if (!_micOn) {
       final status = await setMic(true);
-      if (status != MicStatus.ok) return status;
+      if (status != MicStatus.ok || _disposed) return status;
       _probeOwnsMic = true;
     }
     _probe = StringProbe(chord: shownChord(at), expected: expected);
+    _listener.reset();
     _startMicLoop();
     notifyListeners();
     return MicStatus.ok;
@@ -495,6 +521,12 @@ class PracticeController extends ChangeNotifier {
   /// 지금 바퀴가 시작한 칸.
   int _passStart = 0;
 
+  /// 이번 바퀴를 치는 도중에 빠르기를 바꿨는지.
+  bool _passMixed = false;
+
+  /// 이번 바퀴를 치는 도중에 칸을 건너뛰었는지.
+  bool _passJumped = false;
+
   /// 이번에 시작한 뒤로 구간을 끝까지 친 바퀴 수.
   int _lapsThisRun = 0;
 
@@ -517,6 +549,10 @@ class PracticeController extends ChangeNotifier {
   /// 지금 칸에서 다음 칸으로 넘어가는 것을 소리로 알아챌 수 있는지.
   bool _canHearNext(int index) {
     if (!_followBySound || !_micOn || index + 1 >= steps.length) return false;
+    // 구간의 마지막 칸 다음에는 구간 밖의 코드가 아니라 구간의 처음으로 돌아가요.
+    // 구간 밖 코드가 들리기를 기다리면 영영 안 넘어가니까, 여기서는 박으로 넘어가요.
+    final loop = this.loop;
+    if (loop != null && index >= loop.$2) return false;
     final next = _expected(index + 1);
     if (next == null) return false;
     final current = _expected(index);
@@ -566,6 +602,8 @@ class PracticeController extends ChangeNotifier {
     final next = value.clamp(minBpm, maxBpm).roundToDouble();
     if (next == _bpm) return;
     _bpm = next;
+    // 치는 도중에 바꾸면 이번 바퀴는 한 가지 빠르기로 친 것이 아니에요.
+    if (_running && !_countingIn) _passMixed = true;
     if (_running) audio.setBpm(next);
     notifyListeners();
   }
@@ -604,6 +642,11 @@ class PracticeController extends ChangeNotifier {
       return MicStatus.ok;
     }
     final status = await audio.startMic();
+    if (_disposed) {
+      // 마이크를 허용할지 묻는 동안 화면을 나갔어요: 마이크를 켠 채로 두지 않아요.
+      audio.stopMic();
+      return status;
+    }
     if (status != MicStatus.ok) return status;
     _micOn = true;
     if (_running) _startMicLoop();
@@ -617,6 +660,15 @@ class PracticeController extends ChangeNotifier {
     final next = (_step + delta).clamp(0, steps.length - 1);
     if (next == _step) return;
     _step = next;
+    _ended = false;
+    if (_running && !_countingIn) {
+      // 치는 도중에 옮겼으면 옮긴 칸을 지금 박부터 새로 세요 (앞 칸이 쓰던 박을 물려받지 않게).
+      // 건너뛴 바퀴는 "끝까지 친 바퀴"로 치지 않아요.
+      _stepStartBeat = _beat;
+      _stepStartTime = _lastBeatTime;
+      _passJumped = true;
+      _earlyHit = null;
+    }
     _resetStepListening();
     _summary = null;
     notifyListeners();
@@ -630,11 +682,16 @@ class PracticeController extends ChangeNotifier {
     if (loop != null) {
       // 구간 밖에 있으면 구간의 처음부터.
       if (_step < loop.$1 || _step > loop.$2) _step = loop.$1;
-    } else if (_step >= steps.length - 1 && results.isNotEmpty) {
+    } else if (_step >= steps.length - 1 && (results.isNotEmpty || _ended)) {
+      // 곡을 끝까지 친 뒤에 다시 시작하면 처음부터 (마이크를 안 써서 기록이 없어도).
       _step = 0;
     }
+    _ended = false;
     results.removeWhere((index, _) => index >= _step);
+    _listener.reset();
     _passStart = _step;
+    _passMixed = false;
+    _passJumped = false;
     _lapsThisRun = 0;
     _earlyHit = null;
     _countInEnd = _beatsPerBar;
@@ -657,6 +714,12 @@ class PracticeController extends ChangeNotifier {
 
   void stop() {
     if (!_running) return;
+    // 치다 만 칸은 코드를 판정하지 못했으니, 그 칸에서 잡힌 "친 순간"도 기록하지 않아요
+    // (멈춤 버튼을 누르는 소리가 "어긋난 박"으로 남지 않게).
+    if (_micOn && !_countingIn) {
+      final unfinished = results[_step];
+      if (unfinished != null && unfinished.chord == null) results.remove(_step);
+    }
     // 중간에 멈춰도, 그때까지 판정한 것이 있으면 결과를 남겨요.
     if (results.isNotEmpty) {
       _summary = PracticeSummary.of(results.values);
@@ -677,8 +740,11 @@ class PracticeController extends ChangeNotifier {
 
   void toggle() => _running ? stop() : start();
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     audio.stop();
     _stopMicLoop();
     audio.stopMic();
@@ -720,6 +786,8 @@ class PracticeController extends ChangeNotifier {
       results.removeWhere((index, _) => index >= loop.$1 && index <= loop.$2);
       _step = loop.$1;
       _passStart = _step;
+      _passMixed = false;
+      _passJumped = false;
       _countingIn = true;
       // 예비박은 적어도 두 박, 그리고 마디의 첫 박(센 박)에서 다시 시작하게 맞춰요.
       final bar = _beatsPerBar;
@@ -786,15 +854,32 @@ class PracticeController extends ChangeNotifier {
       to: to,
       bpm: _bpm,
       results: kept,
-      summary: PracticeSummary.of(kept.values),
-      complete: complete,
+      summary: PracticeSummary.of(
+        kept.values,
+        playable: _playableIn(_passStart, to),
+      ),
+      complete: complete && !_passJumped,
+      steady: !_passMixed,
     );
     _passes.add(record);
     newPasses.add(record);
     return true;
   }
 
+  /// [from]번부터 [to]번 칸까지에서 쳐야 하는 코드 수 (쉼은 빼요).
+  int _playableIn(int from, int to) {
+    var n = 0;
+    for (var i = from; i <= to && i < steps.length; i++) {
+      if (!steps[i].isRest) n++;
+    }
+    return n;
+  }
+
+  /// 곡의 끝까지 쳐서 저절로 끝났는지 (다시 시작하면 처음부터 치게).
+  bool _ended = false;
+
   void _finish() {
+    _ended = true;
     _summary = PracticeSummary.of(results.values);
     _recordPass(_step);
     _running = false;
@@ -868,9 +953,22 @@ class PracticeController extends ChangeNotifier {
 
     final probe = _probe;
     if (probe != null) {
-      final heard = NoteSpectrum.analyze(frame.samples, frame.sampleRate);
-      final probs = heard == null ? null : _predict(heard.notes);
-      if (probe.add(frame.endTime, hits, probs)) notifyListeners();
+      // 조용한 조각도 분석해요: 앞에 튕긴 줄이 작게 남아 울리는 크기를 알아야
+      // 그 소리를 "옆줄을 쳤다"로 잘못 보지 않아요.
+      final faint = NoteSpectrum.analyze(
+        frame.samples,
+        frame.sampleRate,
+        silenceRms: 0,
+      );
+      final heard = faint != null && faint.strength >= NoteSpectrum.silence
+          ? faint
+          : null;
+      final probs = heard == null
+          ? null
+          : _listener.hear(heard.notes, frame.endTime);
+      if (probe.add(frame.endTime, hits, probs, levels: faint?.levels)) {
+        notifyListeners();
+      }
       return;
     }
 
@@ -893,7 +991,7 @@ class PracticeController extends ChangeNotifier {
       _lastChromaTime = frame.endTime;
       final heard = NoteSpectrum.analyze(frame.samples, frame.sampleRate);
       final probs = heard != null && _judgeMode == JudgeMode.model
-          ? _predict(heard.notes)
+          ? _listener.hear(heard.notes, frame.endTime)
           : null;
       final live = heard == null ? null : _judgeFrame(_step, heard, probs);
 

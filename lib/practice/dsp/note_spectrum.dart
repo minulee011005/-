@@ -9,7 +9,7 @@ import 'chroma.dart';
 /// 학습용 Python 코드(ml/features.py)가 이 계산을 똑같이 따라 해요.
 /// 여기를 고치면 그쪽도 같이 고치고 모델을 다시 학습해야 해요.
 class NoteSpectrum {
-  const NoteSpectrum(this.notes, this.strength);
+  const NoteSpectrum(this.notes, this.strength, [this.scale = 0]);
 
   /// 분석에 쓰는 샘플 수 (약 0.35초).
   static const windowSize = 16384;
@@ -23,6 +23,9 @@ class NoteSpectrum {
   static const highMidi = 95;
   static const size = highMidi - lowMidi + 1;
 
+  /// 소리 크기(RMS)가 이보다 작으면 조용한 것으로 봐요.
+  static const silence = 0.004;
+
   /// 봉우리로 치는 최소 크기 (가장 큰 봉우리 대비).
   static const peakFloor = 0.03;
 
@@ -34,6 +37,19 @@ class NoteSpectrum {
 
   /// 분석 범위 안 소리의 크기(RMS).
   final double strength;
+
+  /// `notes[i] * scale`이 그 음의 실제 크기예요 (사인파의 진폭과 비슷한 값).
+  /// [notes]는 합이 1이라 "아까보다 커졌는지"를 알 수 없어서 따로 둬요.
+  final double scale;
+
+  /// 음마다의 실제 크기. 앞에 친 줄이 아직 울리는 것과 새로 친 것을 가를 때 써요.
+  Float64List get levels {
+    final out = Float64List(size);
+    for (var i = 0; i < size; i++) {
+      out[i] = notes[i] * scale;
+    }
+    return out;
+  }
 
   /// 12개 음이름(C=0)별 세기 (합이 1).
   Float64List get chroma {
@@ -48,7 +64,7 @@ class NoteSpectrum {
   static NoteSpectrum? analyze(
     Float32List samples,
     double sampleRate, {
-    double silenceRms = 0.004,
+    double silenceRms = silence,
   }) {
     var n = 1;
     while (n * 2 <= samples.length && n < windowSize) {
@@ -103,6 +119,7 @@ class NoteSpectrum {
     for (var i = 0; i < size; i++) {
       notes[i] /= total;
     }
-    return NoteSpectrum(notes, strength);
+    // 한 창을 쓴 사인파의 봉우리 크기는 진폭 × n / 4예요.
+    return NoteSpectrum(notes, strength, total * 4 / n);
   }
 }
