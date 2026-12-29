@@ -4,6 +4,8 @@ import '../chord/key_detector.dart';
 import '../chord/sheet_editing.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
+import '../transcribe/audio_file.dart';
+import '../transcribe/transcribe_sheet.dart';
 
 /// 곡 추가/편집 화면.
 ///
@@ -250,6 +252,19 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
     );
   }
 
+  /// 음원이나 사진에서 읽어 온 줄들을 초안으로 넣어요 (저장은 따로 눌러야 해요).
+  Future<void> _addDraft(Future<List<EditLine>?> Function() read) async {
+    final lines = await read();
+    if (lines == null || lines.isEmpty || !mounted) return;
+    setState(() {
+      // 아무것도 안 적은 새 곡이면 빈 첫 줄을 치우고 넣어요.
+      final empty =
+          _lines.length == 1 && !_lines[0].hasLyric && _lines[0].chords.isEmpty;
+      if (empty) _lines.clear();
+      _lines.addAll(lines);
+    });
+  }
+
   Widget _addButtons() {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -266,6 +281,12 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             icon: const Icon(Icons.content_copy, size: 18),
             label: const Text('줄 복사'),
           ),
+          if (canPickAudioFile)
+            OutlinedButton.icon(
+              onPressed: () => _addDraft(() => showTranscribeSheet(context)),
+              icon: const Icon(Icons.audio_file_outlined, size: 18),
+              label: const Text('음원에서 코드 뽑기'),
+            ),
         ],
       ),
     );
