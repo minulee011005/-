@@ -4,8 +4,7 @@ import 'practice_audio_base.dart';
 
 PracticeAudio createPracticeAudio() => TimerPracticeAudio();
 
-/// 웹이 아닌 곳(휴대폰 앱, 자동 테스트): 소리 없이 박자만 세요.
-/// 휴대폰 앱에서 소리와 마이크를 쓰려면 나중에 따로 구현해야 해요.
+/// 소리를 못 쓰는 곳(자동 테스트, 맥·윈도 앱): 소리 없이 박자만 세요.
 class TimerPracticeAudio implements PracticeAudio {
   Timer? _timer;
   double _bpm = 90;

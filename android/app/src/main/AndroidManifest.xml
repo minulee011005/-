@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 연습 모드: 마이크로 기타 소리를 들어 코드와 박자를 판정해요. 소리는 기기 안에서만 써요. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="korean_chord_app"
         android:name="${applicationName}"
