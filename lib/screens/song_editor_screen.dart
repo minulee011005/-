@@ -28,15 +28,68 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
   late final _title = TextEditingController(text: widget.song?.title ?? '');
   late final _artist = TextEditingController(text: widget.song?.artist ?? '');
   late int _capo = widget.song?.capo ?? 0;
+  late final _bpm = TextEditingController(
+    text: widget.song?.bpm?.toString() ?? '',
+  );
   late final List<EditLine> _lines = widget.song == null
       ? [EditLine()]
-      : EditLine.parse(widget.song!.sheet);
+      : EditLine.parse(widget.song!.sheet, beats: widget.song!.beats);
   bool _saving = false;
+
+  /// 새 곡의 id. 저장에 실패해서 다시 시도해도 같은 곡으로 저장되게 한 번만 정해요.
+  late final _newId = 'user-${DateTime.now().millisecondsSinceEpoch}';
+
+  /// 화면을 열었을 때의 내용. 지금 내용과 다르면 "저장 안 한 내용이 있다"고 봐요.
+  late final String _opened = _draft();
+
+  String _draft() => [
+    _title.text,
+    _artist.text,
+    '$_capo',
+    _bpm.text.trim(),
+    EditLine.join(_lines),
+    '${EditLine.joinBeats(_lines)}',
+  ].join('\u0000');
+
+  /// 저장하지 않은 내용이 있으면 나가기 전에 물어봐요.
+  Future<void> _confirmLeave() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('저장하지 않고 나갈까요?'),
+        content: const Text('나가면 지금까지 입력한 내용이 사라져요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('나가기'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('계속 편집'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _opened; // 처음 내용을 기억해 둬요.
+    for (final field in [_title, _artist, _bpm]) {
+      field.addListener(_onEdit);
+    }
+  }
+
+  // 글자를 고치면 "저장 안 한 내용이 있는지"를 다시 봐요.
+  void _onEdit() => setState(() {});
 
   @override
   void dispose() {
     _title.dispose();
     _artist.dispose();
+    _bpm.dispose();
     super.dispose();
   }
 
@@ -46,11 +99,23 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
           .showSnackBar(const SnackBar(content: Text('곡 제목을 입력해 주세요')));
       return;
     }
+    // 빠르기는 비워 둘 수 있어요. 적었다면 쓸 수 있는 범위인지 봐요.
+    final bpmText = _bpm.text.trim();
+    final bpm = int.tryParse(bpmText);
+    if (bpmText.isNotEmpty &&
+        (bpm == null || bpm < Song.minBpm || bpm > Song.maxBpm)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('빠르기는 ${Song.minBpm}~${Song.maxBpm} 사이 숫자로 적거나 비워 주세요'),
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final base = widget.song;
     final sheet = EditLine.join(_lines);
     final song = Song(
-      id: base?.id ?? 'user-${DateTime.now().millisecondsSinceEpoch}',
+      id: base?.id ?? _newId,
       title: _title.text.trim(),
       artist: _artist.text.trim(),
       // 코드를 안 바꿨으면 원래 키를 그대로 둬요.
@@ -62,6 +127,8 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       tuning: base?.tuning ?? 0,
       // '가사를 넣어 달라'는 안내는 가사를 넣으면 필요 없어요.
       note: (base?.note?.contains('가사는 직접 입력') ?? false) ? null : base?.note,
+      bpm: bpm,
+      beats: EditLine.joinBeats(_lines),
     );
     // 저장 공간에 들어간 걸 확인할 때까지는 이 화면을 닫지 않아요 (입력한 내용 보호).
     while (true) {
@@ -114,6 +181,18 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dirty = _draft() != _opened;
+    return PopScope(
+      // 고친 것이 없으면 그냥 나가고, 있으면 먼저 물어봐요.
+      canPop: !dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: _scaffold(scheme),
+    );
+  }
+
+  Widget _scaffold(ColorScheme scheme) {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.song == null ? '새 곡 추가' : '곡 편집'),
@@ -171,29 +250,66 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
               decoration: const InputDecoration(labelText: '가수'),
             ),
             const SizedBox(height: 8),
-            Row(
+            // 좁은 화면에서는 빠르기와 카포가 두 줄로 나뉘어요.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
               children: [
-                const Spacer(),
-                const Text('카포'),
-                IconButton(
-                  tooltip: '카포 내리기',
-                  onPressed: _capo > 0 ? () => setState(() => _capo--) : null,
-                  icon: const Icon(Icons.remove),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('빠르기'),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 64,
+                      child: Semantics(
+                        label: '빠르기 (BPM)',
+                        child: TextField(
+                          controller: _bpm,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            hintText: '없음',
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Text('BPM'),
+                  ],
                 ),
-                Text(
-                  _capo == 0 ? '없음' : '$_capo',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                IconButton(
-                  tooltip: '카포 올리기',
-                  onPressed: _capo < 9 ? () => setState(() => _capo++) : null,
-                  icon: const Icon(Icons.add),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('카포'),
+                    IconButton(
+                      tooltip: '카포 내리기',
+                      onPressed: _capo > 0
+                          ? () => setState(() => _capo--)
+                          : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Text(
+                      _capo == 0 ? '없음' : '$_capo',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    IconButton(
+                      tooltip: '카포 올리기',
+                      onPressed: _capo < 9
+                          ? () => setState(() => _capo++)
+                          : null,
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              '줄마다 가사를 쓰고, 아래 코드 버튼을 고른 뒤 가사의 글자를 누르면 그 글자 위에 코드가 붙어요.',
+              '줄마다 가사를 쓰고, 아래 코드 버튼을 고른 뒤 가사의 글자를 누르면 그 글자 위에 코드가 붙어요. '
+              '고른 코드를 몇 박 치는지는 옆의 "길이"에서 정해요.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ],
@@ -250,6 +366,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
         lyric: src.lyric,
         chords: [...src.chords],
         positions: [...src.positions],
+        beats: [...src.beats],
       ),
     );
   }
@@ -285,7 +402,15 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
           ),
           if (canPickAudioFile)
             OutlinedButton.icon(
-              onPressed: () => _addDraft(() => showTranscribeSheet(context)),
+              onPressed: () => _addDraft(
+                () => showTranscribeSheet(
+                  context,
+                  // 빠르기 칸이 비어 있을 때만 찾은 빠르기를 채워요.
+                  onBpm: (bpm) {
+                    if (_bpm.text.trim().isEmpty) _bpm.text = '$bpm';
+                  },
+                ),
+              ),
               icon: const Icon(Icons.audio_file_outlined, size: 18),
               label: const Text('음원에서 코드 뽑기'),
             ),
@@ -294,6 +419,19 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
               onPressed: () => _addDraft(() => showSheetPhotoSheet(context)),
               icon: const Icon(Icons.photo_outlined, size: 18),
               label: const Text('사진에서 악보 읽기'),
+            ),
+          // 이 기기에서 안 되는 기능은 어디서 되는지 알려 줘요.
+          if (!canPickAudioFile || !canReadSheetPhoto)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '${[if (!canPickAudioFile) '음원에서 코드 뽑기', if (!canReadSheetPhoto) '사진에서 악보 읽기'].join('와 ')}는 '
+                '이 기기에서는 아직 쓸 수 없어요. 웹(yeojurinno.com)에서 쓸 수 있어요.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
         ],
       ),
@@ -485,9 +623,32 @@ class _LineCardState extends State<_LineCard> {
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (var i = 0; i < line.chords.length; i++)
                     _chordChip(i, scheme),
+                  _beatsButton(scheme),
+                  Tooltip(
+                    message: '쉼 넣기 (반주 없이 쉬는 칸)',
+                    child: InkWell(
+                      onTap: _addRest,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: scheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '+ 쉼',
+                          style: TextStyle(fontSize: 12, color: scheme.primary),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -510,7 +671,11 @@ class _LineCardState extends State<_LineCard> {
         widget.onChanged();
       },
       child: ChoiceChip(
-        label: Text(line.chords[i]),
+        label: Text(
+          line.beats[i] == null
+              ? line.chords[i]
+              : '${line.chords[i]} · ${line.beats[i]}박',
+        ),
         selected: selected,
         showCheckmark: false,
         onSelected: (_) => setState(() => _selected = i),
@@ -520,6 +685,61 @@ class _LineCardState extends State<_LineCard> {
         visualDensity: VisualDensity.compact,
       ),
     );
+  }
+
+  /// 고른 코드의 길이(박)를 정하는 버튼. 코드 버튼들 옆에 붙어요.
+  Widget _beatsButton(ColorScheme scheme) {
+    final sel = _selected;
+    if (sel == null || sel >= line.chords.length) {
+      return const SizedBox.shrink();
+    }
+    final current = line.beats[sel];
+    return PopupMenuButton<int>(
+      tooltip: '${line.chords[sel]}를 몇 박 치는지 정하기',
+      // 0 = 안 정함
+      onSelected: (value) {
+        setState(() => line.setBeats(sel, value == 0 ? null : value));
+        widget.onChanged();
+      },
+      itemBuilder: (context) => [
+        for (final beats in const [0, 1, 2, 3, 4, 6, 8])
+          CheckedPopupMenuItem(
+            value: beats,
+            checked: (current ?? 0) == beats,
+            child: Text(beats == 0 ? '안 정함 (연습할 때 고른 길이)' : '$beats박'),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer_outlined, size: 14, color: scheme.primary),
+            const SizedBox(width: 4),
+            Text(
+              current == null ? '길이' : '$current박',
+              style: TextStyle(fontSize: 12, color: scheme.primary),
+            ),
+            Icon(Icons.arrow_drop_down, size: 16, color: scheme.primary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 반주 없이 쉬는 칸(N.C.)을 이 줄의 코드 끝에 넣어요.
+  void _addRest() {
+    final text = _chords.text.trim();
+    _chords.text = text.isEmpty ? 'N.C.' : '$text N.C.';
+    setState(() {
+      line.setChordsText(_chords.text);
+      _selected = line.chords.length - 1;
+    });
+    widget.onChanged();
   }
 
   /// 가사 글자들. 누르면 고른 코드가 그 글자 위로 가요.

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class PracticePrefs {
   const PracticePrefs({
     this.bpm = 90,
+    this.homeBpm,
     this.beatsPerBar = 4,
     this.beatsPerChord = 4,
     this.sound = true,
@@ -15,6 +16,9 @@ class PracticePrefs {
   });
 
   final double bpm;
+
+  /// 원래 빠르기 (느리게 연습하다가 돌아갈 빠르기). 정한 적이 없으면 null.
+  final double? homeBpm;
   final int beatsPerBar;
   final int beatsPerChord;
   final bool sound;
@@ -28,12 +32,16 @@ class PracticePrefs {
   /// 코드 판정을 학습 모델로 할지 (아니면 규칙으로).
   final bool useModel;
 
-  static Future<PracticePrefs> load(String songId) async {
+  /// [songBpm]: 곡에 적힌 빠르기. 이 기기에서 빠르기를 바꾼 적이 없을 때 써요.
+  static Future<PracticePrefs> load(String songId, {int? songBpm}) async {
+    final fallback = songBpm?.toDouble() ?? 90;
     try {
       final p = await SharedPreferences.getInstance();
       final bar = p.getInt('practice.bar.$songId') ?? 4;
       return PracticePrefs(
-        bpm: p.getDouble('practice.bpm.$songId') ?? 90,
+        bpm: p.getDouble('practice.bpm.$songId') ?? fallback,
+        // 곡에 빠르기가 적혀 있으면 그게 원래 빠르기예요.
+        homeBpm: songBpm?.toDouble() ?? p.getDouble('practice.home.$songId'),
         beatsPerBar: bar,
         beatsPerChord: p.getInt('practice.chord.$songId') ?? bar,
         sound: p.getBool('practice.sound') ?? true,
@@ -42,7 +50,7 @@ class PracticePrefs {
         useModel: p.getBool('practice.useModel') ?? true,
       );
     } catch (_) {
-      return const PracticePrefs();
+      return PracticePrefs(bpm: fallback, homeBpm: songBpm?.toDouble());
     }
   }
 
@@ -50,6 +58,9 @@ class PracticePrefs {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setDouble('practice.bpm.$songId', bpm);
+      if (homeBpm != null) {
+        await p.setDouble('practice.home.$songId', homeBpm!);
+      }
       await p.setInt('practice.bar.$songId', beatsPerBar);
       await p.setInt('practice.chord.$songId', beatsPerChord);
       await p.setBool('practice.sound', sound);

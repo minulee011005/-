@@ -19,6 +19,10 @@ class ChordSheetView extends StatelessWidget {
     this.activeStep,
     this.activeKey,
     this.marks = const {},
+    this.stepBeats,
+    this.loop,
+    this.loopAnchor,
+    this.onStepTap,
   });
 
   final List<SheetLine> lines;
@@ -39,6 +43,18 @@ class ChordSheetView extends StatelessWidget {
 
   /// 연습 모드: 이미 친 코드들의 판정 (몇 번째 코드인지 → 판정).
   final Map<int, SheetMark> marks;
+
+  /// 코드마다의 길이(박). 길이가 적힌 코드 옆에 작은 숫자로 보여 줘요.
+  final List<int?>? stepBeats;
+
+  /// 연습 모드: 되풀이하는 구간 (첫 코드, 마지막 코드). 그 칸들을 옅게 칠해요.
+  final (int, int)? loop;
+
+  /// 구간을 고르는 중에 먼저 누른 코드. 테두리로 표시해요.
+  final int? loopAnchor;
+
+  /// 값이 있으면 코드나 가사를 눌렀을 때 운지표 대신 이걸 불러요 (구간 고르기).
+  final void Function(int step)? onStepTap;
 
   @override
   Widget build(BuildContext context) {
@@ -178,9 +194,15 @@ extension on ChordSheetView {
     required bool hasAnyLyric,
   }) {
     final mark = marks[step];
-    final child = _Segment(
+    final beats = step >= 0 && stepBeats != null && step < stepBeats!.length
+        ? stepBeats![step]
+        : null;
+    Widget child = _Segment(
       chord: chord,
       lyric: lyric,
+      // 길이는 코드가 붙은 조각에만 적어요.
+      beats: (segment.chord ?? '').isNotEmpty ? beats : null,
+      showDiagramOnTap: onStepTap == null,
       chordStyle: mark == null
           ? chordStyle
           : chordStyle.copyWith(color: markColor(mark)),
@@ -189,17 +211,38 @@ extension on ChordSheetView {
       hasAnyChord: hasAnyChord,
       hasAnyLyric: hasAnyLyric,
     );
-    if (activeStep == null || step != activeStep) return child;
-    return Builder(
-      // 강조된 칸의 첫 조각(코드가 붙은 조각)에만 키를 달아요.
-      key: (segment.chord ?? '').isNotEmpty ? activeKey : null,
-      builder: (context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: child,
-      ),
+    final active = activeStep != null && step == activeStep;
+    final inLoop = loop != null && step >= loop!.$1 && step <= loop!.$2;
+    final anchor = loopAnchor != null && step == loopAnchor;
+    if (active || inLoop || anchor) {
+      final inner = child;
+      child = Builder(
+        // 강조된 칸의 첫 조각(코드가 붙은 조각)에만 키를 달아요.
+        key: active && (segment.chord ?? '').isNotEmpty ? activeKey : null,
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: active
+                  ? scheme.primaryContainer
+                  : inLoop
+                  ? scheme.tertiaryContainer.withValues(alpha: 0.55)
+                  : null,
+              border: anchor
+                  ? Border.all(color: scheme.tertiary, width: 2)
+                  : null,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: inner,
+          );
+        },
+      );
+    }
+    if (onStepTap == null || step < 0) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onStepTap!(step),
+      child: child,
     );
   }
 }
@@ -217,7 +260,15 @@ class _Segment extends StatelessWidget {
     required this.lyricStyle,
     required this.hasAnyChord,
     required this.hasAnyLyric,
+    this.beats,
+    this.showDiagramOnTap = true,
   });
+
+  /// 이 코드의 길이(박). 적혀 있을 때만 코드 옆에 작게 보여 줘요.
+  final int? beats;
+
+  /// 코드를 누르면 운지표를 띄울지 (구간을 고르는 중에는 안 띄워요).
+  final bool showDiagramOnTap;
 
   final String? chord;
   final String lyric;
@@ -226,6 +277,17 @@ class _Segment extends StatelessWidget {
   final bool hasAnyChord;
   final double? diagramWidth;
   final bool hasAnyLyric;
+
+  /// 코드 옆에 붙는 작은 길이 표시 (예: G 2 = G를 2박).
+  TextSpan _beatsSpan(BuildContext context) => TextSpan(
+    text: ' $beats',
+    semanticsLabel: ' $beats박',
+    style: TextStyle(
+      fontSize: (chordStyle.fontSize ?? 14) * 0.62,
+      fontWeight: FontWeight.normal,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +301,14 @@ class _Segment extends StatelessWidget {
             // 코드가 없는 조각도 높이를 맞추려고 빈 글자를 넣어요.
             child: chord == null
                 ? Text(' ', style: chordStyle)
+                : isNoChord(chord!) && beats != null
+                // 길이가 적힌 쉼: 몇 박 쉬는지 보여 줘요
+                ? Text.rich(
+                    TextSpan(text: '쉼', children: [_beatsSpan(context)]),
+                    style: chordStyle.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  )
                 : isNoChord(chord!)
                 // N.C. = 반주 없는 부분: 코드와 운지표 자리만 비워 둬요
                 ? Visibility(
@@ -265,14 +335,25 @@ class _Segment extends StatelessWidget {
                   )
                 : GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => showChordDiagramSheet(context, chord!),
+                    // 구간을 고르는 중에는 바깥(칸 전체)이 누르는 것을 받아요.
+                    onTap: showDiagramOnTap
+                        ? () => showChordDiagramSheet(context, chord!)
+                        : null,
                     child: MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(chord!, style: chordStyle),
+                          beats == null
+                              ? Text(chord!, style: chordStyle)
+                              : Text.rich(
+                                  TextSpan(
+                                    text: chord,
+                                    children: [_beatsSpan(context)],
+                                  ),
+                                  style: chordStyle,
+                                ),
                           if (diagramWidth != null)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 2),
