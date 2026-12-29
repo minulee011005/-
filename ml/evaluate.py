@@ -24,7 +24,7 @@ import torch
 
 from dataset import OUT_LOW_MIDI, OUT_SIZE
 from features import LOW_MIDI
-from model import NoteModel
+from model import NoteModel, with_context
 
 ROOT = Path(__file__).parent
 THRESHOLD = 0.5
@@ -153,11 +153,12 @@ def main():
     x, y, strings = data["x"][test], data["y"][test], data["strings"][test]
     comp = data["comp"][test]
 
-    model = NoteModel(config["hidden"], 0.0)
+    model = NoteModel(config["hidden"], 0.0, config.get("context", 1))
     model.load_state_dict(ckpt["model"])
     model.eval()
     with torch.no_grad():
-        probs = torch.sigmoid(model(torch.from_numpy(x))).numpy()
+        inputs = with_context(data, config.get("context", 1))[test]
+        probs = torch.sigmoid(model(torch.from_numpy(inputs))).numpy()
 
     # 1. 음 맞히기 — 기준선의 문턱값은 학습용 데이터에서 가장 좋은 값을 골라요.
     base_train = spectrum_as_notes(data["x"][train])

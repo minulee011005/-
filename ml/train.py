@@ -25,7 +25,8 @@ import torch  # noqa: E402
 import trackio  # noqa: E402
 from torch import nn  # noqa: E402
 
-from model import NoteModel  # noqa: E402
+from features import SIZE  # noqa: E402
+from model import NoteModel, with_context  # noqa: E402
 from sysmon import gpu_stats  # noqa: E402
 
 PROJECT = "yeojurinno-note-model"
@@ -84,6 +85,7 @@ def main():
     p.add_argument("--augment", type=float, default=0.3)
     p.add_argument("--val-player", type=int, default=4)
     p.add_argument("--test-player", type=int, default=5)
+    p.add_argument("--context", type=int, default=1, help="2면 바로 앞 조각도 같이 넣어요")
     p.add_argument("--max-frames", type=int, default=0, help="시험용: 학습 조각 수를 줄여요")
     p.add_argument("--log-every", type=int, default=20)
     p.add_argument("--seed", type=int, default=0)
@@ -106,16 +108,17 @@ def main():
     if "variant" in data.files:
         # 바꾼 소리(dataset.py --augment)는 학습에만 써요. 검증은 원본 녹음으로만 해요.
         val_mask &= data["variant"] == 0
-    x_train = torch.from_numpy(data["x"][train_mask])
+    inputs = with_context(data, args.context)
+    x_train = torch.from_numpy(inputs[train_mask])
     y_train = torch.from_numpy(data["y"][train_mask])
     if args.max_frames:
         keep = torch.randperm(len(x_train))[: args.max_frames]
         x_train, y_train = x_train[keep], y_train[keep]
     x_train, y_train = x_train.to(device), y_train.to(device)
-    x_val = torch.from_numpy(data["x"][val_mask]).to(device)
+    x_val = torch.from_numpy(inputs[val_mask]).to(device)
     y_val = torch.from_numpy(data["y"][val_mask]).to(device)
 
-    model = NoteModel(args.hidden, args.dropout).to(device)
+    model = NoteModel(args.hidden, args.dropout, args.context).to(device)
     loss_fn = nn.BCEWithLogitsLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     steps_per_epoch = math.ceil(len(x_train) / args.batch)
@@ -150,7 +153,8 @@ def main():
         seen = 0
         for i in range(0, len(order), args.batch):
             idx = order[i : i + args.batch]
-            x = augment(x_train[idx], args.augment)
+            # 조각마다 따로 흔들어요 (이어 붙인 앞 조각과 지금 조각을 각각).
+            x = torch.cat([augment(part, args.augment) for part in x_train[idx].split(SIZE, dim=1)], dim=1)
             y = y_train[idx]
             logits = model(x)
             loss = loss_fn(logits, y)

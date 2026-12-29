@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from dataset import OUT_LOW_MIDI, OUT_SIZE
+from dataset import HOP, OUT_LOW_MIDI, OUT_SIZE
 from features import LOW_MIDI, SIZE, WINDOW, note_spectrum
 from model import NoteModel
 
@@ -60,7 +60,8 @@ def main():
     ckpt_path = Path(sys.argv[1])
     ckpt = torch.load(ckpt_path, map_location="cpu")
     config = ckpt["config"]
-    model = NoteModel(config["hidden"], 0.0)
+    context = config.get("context", 1)
+    model = NoteModel(config["hidden"], 0.0, context)
     model.load_state_dict(ckpt["model"])
     model.eval()
 
@@ -71,8 +72,8 @@ def main():
             layers.append((q, scale, module.bias.detach().numpy().astype(np.float64)))
 
     # 8비트로 줄여도 결과가 거의 같은지 확인
-    x = torch.rand(256, SIZE)
-    x = x / x.sum(1, keepdim=True)
+    x = torch.rand(256, SIZE * context)
+    x = x / x.sum(1, keepdim=True) * context
     with torch.no_grad():
         exact = torch.sigmoid(model(x)).numpy()
     approx = forward(layers, x.numpy())
@@ -85,8 +86,14 @@ def main():
         "//   https://zenodo.org/records/3371780, CC BY 4.0",
         "// ignore_for_file: lines_longer_than_80_chars",
         "",
-        "/// 모델이 받는 입력 칸 수 (NoteSpectrum.size 와 같아야 해요).",
+        "/// 소리 조각 하나의 칸 수 (NoteSpectrum.size 와 같아야 해요).",
         f"const noteModelInputSize = {SIZE};",
+        "",
+        "/// 모델에 한 번에 넣는 조각 수. 2면 [바로 앞 조각, 지금 조각]을 이어 붙여 넣어요.",
+        f"const noteModelContext = {context};",
+        "",
+        "/// 앞 조각과 지금 조각 사이의 간격(초). 학습 데이터를 자른 간격이에요.",
+        f"const noteModelContextGap = {HOP / 44100:.4f};",
         "",
         "/// 입력 첫 칸의 MIDI 음 번호.",
         f"const noteModelInputLowMidi = {LOW_MIDI};",
@@ -120,7 +127,11 @@ def main():
         frame = audio[-WINDOW:][None, :]
         notes, strength, valid = note_spectrum(frame, 44100.0)
         assert valid[0]
-        probs = forward(layers, notes)[0]
+        # 앞 조각이 없을 때는 지금 조각을 한 번 더 넣어요.
+        probs = forward(layers, np.concatenate([notes] * context, axis=1))[0]
+        # 앞 조각이 있을 때: 한 간격(HOP) 앞에서 끝나는 조각
+        before, _, _ = note_spectrum(audio[-WINDOW - HOP : -HOP][None, :], 44100.0)
+        with_before = forward(layers, np.concatenate([before, notes][-context:], axis=1))[0]
         cases.append(
             {
                 "name": name,
@@ -128,6 +139,8 @@ def main():
                 "notes": [round(float(v), 6) for v in notes[0]],
                 "strength": round(float(strength[0]), 6),
                 "probs": [round(float(v), 5) for v in probs],
+                "previousNotes": [round(float(v), 6) for v in before[0]],
+                "probsWithPrevious": [round(float(v), 5) for v in with_before],
             }
         )
     fixture = APP / "test" / "fixtures" / "note_model_fixture.json"

@@ -31,7 +31,7 @@ import torch
 
 from dataset import OUT_LOW_MIDI, OUT_SIZE
 from evaluate import chroma_of, APP_JUDGE, diagnose, model_verdict, note_scores, rule_verdict, spectrum_as_notes
-from model import NoteModel
+from model import NoteModel, with_context
 
 ROOT = Path(__file__).parent
 OPEN_MIDI = [40, 45, 50, 55, 59, 64]  # 6번 줄 → 1번 줄
@@ -46,6 +46,17 @@ GRID = [
     for ok, foreign, allow_from in itertools.product(
         (0.1, 0.15, 0.2, 0.3, 0.4, 0.5), (0.4, 0.5, 0.6, 0.7, 0.8, 0.9), (4, 5, 7)
     )
+]
+
+
+# "아슬아슬하게 틀린 것" 표에서 같이 견줘 볼 기준값 (느슨함 ↔ 엄격함)
+NEAR_GRID = [
+    {"ok": 0.15, "foreign": 0.8, "allow_from": 7},
+    {"ok": 0.15, "foreign": 0.6, "allow_from": 4},
+    {"ok": 0.15, "foreign": 0.5, "allow_from": 4},
+    {"ok": 0.15, "foreign": 0.5, "allow_from": 5},
+    {"ok": 0.15, "foreign": 0.5, "allow_from": 7},
+    {"ok": 0.3, "foreign": 0.5, "allow_from": 5},
 ]
 
 
@@ -206,6 +217,44 @@ def unsure_scores(items, verdict_of):
     return pos_u / max(1, pos), neg_u / max(1, neg), near_u / max(1, near)
 
 
+def near_scores(items, verdict_of):
+    """아슬아슬하게 틀린 것을 "맞음"이라고 하는 비율 (낮을수록 좋아요).
+
+    같은 연주자의 다른 구간 가운데 음이름 구성이 딱 하나만 다른 코드를 "쳐야 하는 코드"로 놓고,
+    실제로 친 소리를 판정해요. 소리는 진짜 연주 그대로예요 (기대값만 바꾸는 "한 줄 틀린 것"과 달라요).
+
+    → (쳐야 하는 음 하나를 빼먹은 것, 코드에 없는 음 하나를 더 친 것, 음 하나를 바꿔 친 것,
+       한 줄이 안 울린 것) 을 "맞음"이라고 한 비율
+    예: Am7 자리에서 Am / Am 자리에서 Am7 / C 자리에서 Am.
+    """
+    voicing: dict[tuple[int, frozenset], list[int]] = {}
+    for it in items:
+        voicing.setdefault((it["variant"], frozenset(m % 12 for m in it["own"])), it["own"])
+    count = [0, 0, 0, 0]
+    good = [0, 0, 0, 0]
+    for it in items:
+        a = frozenset(m % 12 for m in it["own"])
+        for (variant, b), expected in voicing.items():
+            if variant != it["variant"] or a == b:
+                continue
+            if a < b and len(b - a) == 1:
+                kind = 0
+            elif b < a and len(a - b) == 1:
+                kind = 1
+            elif len(a - b) == 1 and len(b - a) == 1:
+                kind = 2
+            else:
+                continue
+            count[kind] += 1
+            good[kind] += verdict_of(it, expected) == "good"
+        if it["ghost"] is not None:
+            s, midi = it["ghost"]
+            expected = [midi if k == s else m for k, m in enumerate(it["strings"])]
+            count[3] += 1
+            good[3] += verdict_of(it, [m for m in expected if m is not None]) == "good"
+    return tuple(g / max(1, c) for g, c in zip(good, count))
+
+
 def string_scores(items, p):
     """줄 진단이 얼마나 맞는지.
 
@@ -250,6 +299,7 @@ def main():
     ap.add_argument("--data", default=str(ROOT / "data" / "features.npz"))
     ap.add_argument("--train", action="store_true", help="없는 학습 결과는 지금 학습해요")
     ap.add_argument("--epochs", type=int, default=24)
+    ap.add_argument("--context", type=int, default=1, help="학습할 때: 2면 바로 앞 조각도 같이 넣는 모델")
     ap.add_argument("--fixed", action="store_true", help="기준값을 고르지 않고 앱에 넣은 값으로 재요")
     args = ap.parse_args()
 
@@ -264,16 +314,18 @@ def main():
                 sys.exit(f"{run}/best.pt 가 없어요. --train 을 붙여 주세요.")
             subprocess.run(
                 [sys.executable, str(ROOT / "train.py"), "--data", args.data, "--name", run.name,
-                 "--val-player", str((t + 1) % 6), "--test-player", str(t), "--epochs", str(args.epochs)],
+                 "--val-player", str((t + 1) % 6), "--test-player", str(t), "--epochs", str(args.epochs),
+                 "--context", str(args.context)],
                 check=True,
             )
         ckpt = torch.load(run / "best.pt", map_location="cpu")
-        model = NoteModel(ckpt["config"]["hidden"], 0.0)
+        context = ckpt["config"].get("context", 1)
+        model = NoteModel(ckpt["config"]["hidden"], 0.0, context)
         model.load_state_dict(ckpt["model"])
         model.eval()
         test = player == t
         with torch.no_grad():
-            probs = torch.sigmoid(model(torch.from_numpy(data["x"][test]))).numpy()
+            probs = torch.sigmoid(model(torch.from_numpy(with_context(data, context)[test]))).numpy()
 
         # 음 맞히기 (조건별). 규칙의 문턱값은 학습 연주자의 원본 녹음에서 골라요.
         train = (player != t) & (player != (t + 1) % 6) & (variant == 0)
@@ -361,6 +413,17 @@ def main():
             f"한 줄 틀린 것 {unsure[:, 2].mean():.3f}"
         )
         r["unsure"] = unsure.tolist()
+        # 아슬아슬하게 틀린 것: 기준값을 느슨하게 하면 "맞음"은 잘 나오지만 이쪽이 나빠져요.
+        print("\n| 아슬아슬하게 틀린 것을 '맞음'이라고 한 비율 | 맞게 친 것을 '맞음' | 음 하나 빼먹음 | 음 하나 더 침 | 음 하나 바꿔 침 | 한 줄 안 울림 |")
+        print("| --- | --- | --- | --- | --- | --- |")
+        r["near"] = {}
+        picks = [("규칙 (기준선)", rules_of), ("모델, 예전 기준값", model_of(OLD)), ("모델, 앱에 넣은 값", model_of(APP_JUDGE))]
+        picks += [(f"모델 {tuple(p.values())}", model_of(p)) for p in NEAR_GRID]
+        for label, verdict in picks:
+            accept = np.array([chord_scores(cond_items(f, c), verdict)[0] for f in folds])
+            near = np.array([near_scores(cond_items(f, c), verdict) for f in folds])
+            print(f"| {label} | {accept.mean():.3f} | " + " | ".join(f"{near[:, k].mean():.3f}" for k in range(4)) + " |")
+            r["near"][label] = {"accept": accept.tolist(), "near": near.tolist()}
         print("\n| 줄 진단 | 울린 줄을 '울림'·'약함' | (그중 '약함') | 안 울린 줄을 '안 울림' | 안 울린 줄을 '약함' | 다른 프렛을 방향까지 |")
         print("| --- | --- | --- | --- | --- | --- |")
         r["strings"] = {}
