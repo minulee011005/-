@@ -5,6 +5,8 @@ import '../chord/sheet_editing.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../transcribe/audio_file.dart';
+import '../transcribe/sheet_photo.dart';
+import '../transcribe/sheet_photo_sheet.dart';
 import '../transcribe/transcribe_sheet.dart';
 
 /// 곡 추가/편집 화면.
@@ -286,6 +288,12 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
               onPressed: () => _addDraft(() => showTranscribeSheet(context)),
               icon: const Icon(Icons.audio_file_outlined, size: 18),
               label: const Text('음원에서 코드 뽑기'),
+            ),
+          if (canReadSheetPhoto)
+            OutlinedButton.icon(
+              onPressed: () => _addDraft(() => showSheetPhotoSheet(context)),
+              icon: const Icon(Icons.photo_outlined, size: 18),
+              label: const Text('사진에서 악보 읽기'),
             ),
         ],
       ),
