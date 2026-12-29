@@ -585,10 +585,21 @@ class _LineCardState extends State<_LineCard> {
                     ),
                     onChanged: (v) {
                       setState(() {
+                        final before = _selected;
                         line.setChordsText(v);
-                        if (_selected != null &&
-                            _selected! >= line.chords.length) {
-                          _selected = _firstUnplaced();
+                        // 고른 코드는 순서가 밀려도 같은 코드를 따라가요.
+                        final sources = line.lastSources;
+                        final at = before == null
+                            ? -1
+                            : sources.indexOf(before);
+                        _selected = at >= 0 ? at : null;
+                        // 자리를 이미 정한 코드를 고른 채로 새 코드를 넣었으면,
+                        // 새 코드를 골라서 바로 자리를 정할 수 있게 해요.
+                        final added = sources.indexOf(null);
+                        if (added >= 0 &&
+                            (_selected == null ||
+                                line.positions[_selected!] != null)) {
+                          _selected = added;
                         }
                         _selected ??= _firstUnplaced();
                       });
