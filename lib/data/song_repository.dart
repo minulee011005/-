@@ -28,6 +28,16 @@ abstract class SongRepository {
   Future<void> markReviewed(String id) async {}
 }
 
+/// 곡 목록을 인터넷에서 받아 오는 저장소가 "이번에는 못 받았다"고 알려 주는 길.
+///
+/// 목록이 비어 보일 때, 곡이 정말 없는 것인지 인터넷이 안 돼서 못 받은 것인지
+/// 화면이 가려서 보여 주려고 써요.
+abstract interface class FetchStatus {
+  /// 마지막 [SongRepository.fetchSongs]가 실패했으면 true
+  /// (그때 돌려준 목록은 그 전에 받아 둔 것이거나 빈 목록이에요).
+  bool get lastFetchFailed;
+}
+
 class LocalSongRepository implements SongRepository {
   const LocalSongRepository();
 

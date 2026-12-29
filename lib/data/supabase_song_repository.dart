@@ -9,7 +9,7 @@ import 'song_repository.dart';
 ///
 /// 누구나 로그인 없이 곡을 볼 수 있고, 저장은 관리자로 로그인했을 때만 돼요.
 /// 표 구조와 권한 규칙은 supabase/setup.sql 에 있어요.
-class SupabaseSongRepository implements SongRepository {
+class SupabaseSongRepository implements SongRepository, FetchStatus {
   SupabaseSongRepository() {
     _subscribe();
   }
@@ -53,6 +53,11 @@ class SupabaseSongRepository implements SongRepository {
     }
   }
 
+  bool _fetchFailed = false;
+
+  @override
+  bool get lastFetchFailed => _fetchFailed;
+
   @override
   Future<List<Song>> fetchSongs() async {
     try {
@@ -73,8 +78,10 @@ class SupabaseSongRepository implements SongRepository {
           if (row['reviewed'] == false) _unreviewed.add(song.id);
         } catch (_) {}
       }
+      _fetchFailed = false;
     } catch (_) {
-      // 못 받으면 마지막으로 받은 목록을 보여줘요.
+      // 못 받으면 마지막으로 받은 목록을 보여줘요 (화면에는 못 받았다고 알려요).
+      _fetchFailed = true;
     }
     // 예시 곡(아리랑 등)은 넣지 않고, 등록한 곡만 보여줘요.
     final songs = _cache.values.toList();
