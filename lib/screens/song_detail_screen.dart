@@ -7,20 +7,33 @@ import '../chord/chord_transposer.dart';
 import '../data/admin_auth.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
+import '../practice/audio/practice_audio.dart';
+import '../practice/chord_judge.dart';
+import '../practice/practice_bar.dart';
+import '../practice/practice_coach.dart';
+import '../practice/practice_coach_sheet.dart';
+import '../practice/practice_controller.dart';
+import '../practice/practice_prefs.dart';
+import '../practice/practice_timeline.dart';
 import '../widgets/chord_sheet_view.dart';
 import 'song_editor_screen.dart';
 
 /// 곡 하나의 코드 악보 화면.
 /// 키 바꾸기, 카포, 글자 크기, 자동 스크롤을 할 수 있어요.
+/// 연습 모드를 켜면 메트로놈에 맞춰 코드를 따라가고, 마이크로 코드와 박자를 판정해요.
 class SongDetailScreen extends StatefulWidget {
   const SongDetailScreen({
     super.key,
     required this.song,
     this.repository = const LocalSongRepository(),
+    this.practiceAudio,
   });
 
   final Song song;
   final SongRepository repository;
+
+  /// 연습 모드에서 쓸 소리 장치. 비우면 기기에 맞는 것을 써요 (테스트에서 바꿔 끼워요).
+  final PracticeAudio? practiceAudio;
 
   @override
   State<SongDetailScreen> createState() => _SongDetailScreenState();
@@ -46,8 +59,119 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   static const _speedSteps = [0.15, 0.25, 0.4, 0.8, 1.2, 1.6, 2.0];
   Timer? _timer;
 
+  /// 연습 모드가 켜져 있으면 그 진행 상태. 꺼져 있으면 null.
+  PracticeController? _practice;
+  final _activeKey = GlobalKey();
+  int _followedStep = -1;
+
+  /// 지금까지의 연습 기록 (이 기기에만 저장).
+  PracticeHistory _history = PracticeHistory();
+  SessionRecord? _lastSession;
+  PracticeSummary? _recordedSummary;
+
+  /// 마지막으로 저장한 박자 보정값(초). 바뀌면 바로 저장하려고 기억해 둬요.
+  double? _savedLatency;
+
+  Future<void> _togglePractice() async {
+    final current = _practice;
+    if (current != null) {
+      _savePractice(current);
+      current.removeListener(_onPractice);
+      setState(() => _practice = null);
+      current.dispose();
+      return;
+    }
+    if (_autoScroll) _toggleAutoScroll();
+    final prefs = await PracticePrefs.load(_song.id);
+    final history = await PracticeHistory.load();
+    if (!mounted || _practice != null) return;
+    _history = history;
+    _lastSession = null;
+    _recordedSummary = null;
+    final audio = widget.practiceAudio ?? createPracticeAudio();
+    final controller = PracticeController(
+      audio: audio,
+      steps: buildPracticeSteps(_lines),
+      bpm: prefs.bpm,
+      beatsPerBar: prefs.beatsPerBar,
+      beatsPerChord: prefs.beatsPerChord,
+      sound: prefs.sound && audio.canPlaySound,
+      judgeMode: prefs.useModel ? JudgeMode.model : JudgeMode.rules,
+    )..setFollowBySound(prefs.followBySound);
+    if (prefs.latencyMs != null) controller.setLatency(prefs.latencyMs! / 1000);
+    _savedLatency = controller.latencyCustom ? controller.latency : null;
+    controller.addListener(_onPractice);
+    _followedStep = -1;
+    setState(() => _practice = controller);
+  }
+
+  void _savePractice(PracticeController c) {
+    PracticePrefs(
+      bpm: c.bpm,
+      beatsPerBar: c.beatsPerBar,
+      beatsPerChord: c.beatsPerChord,
+      sound: c.sound,
+      latencyMs: c.latencyCustom ? (c.latency * 1000).round() : null,
+      followBySound: c.followBySound,
+      useModel: c.judgeMode == JudgeMode.model,
+    ).save(_song.id);
+  }
+
+  void _showCoach() {
+    final c = _practice;
+    if (c == null) return;
+    showCoachSheet(
+      context,
+      controller: c,
+      history: _history,
+      session: _lastSession,
+    );
+  }
+
+  /// 연습 중 코드가 넘어가면 화면이 그 칸을 따라가요.
+  /// 연습을 마치면 결과를 기록하고 결과 창을 띄워요.
+  void _onPractice() {
+    final c = _practice;
+    if (c == null) return;
+    // 박자 보정을 새로 맞췄으면 바로 저장해요 (연습 모드를 끄기 전에 창을 닫아도 남게).
+    if (c.latencyCustom && c.latency != _savedLatency) {
+      _savedLatency = c.latency;
+      _savePractice(c);
+    }
+    final summary = c.summary;
+    if (summary != null && !identical(summary, _recordedSummary)) {
+      _recordedSummary = summary;
+      final session = _history.addRun(_song.id, c);
+      if (session != null) {
+        _lastSession = session;
+        _history.save();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _practice == c) _showCoach();
+        });
+      }
+    }
+    if (c.step == _followedStep) return;
+    _followedStep = c.step;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _activeKey.currentContext;
+      if (target == null || !mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.35,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   @override
   void dispose() {
+    final practice = _practice;
+    if (practice != null) {
+      _savePractice(practice);
+      practice.removeListener(_onPractice);
+      practice.dispose();
+    }
     _timer?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -118,6 +242,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   }
 
   Future<void> _edit() async {
+    if (_practice != null) await _togglePractice();
+    if (!mounted) return;
     final updated = await Navigator.of(context).push<Song>(
       MaterialPageRoute(
         builder: (_) =>
@@ -144,6 +270,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     );
     final shapeShift = song.capo + _transpose - _capo;
     final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
+    final useFlats = ChordTransposer.usesFlats(shapeKey);
+    final practice = _practice;
+    // 지금 보이는 운지와 카포를 판정 기준으로 넘겨줘요.
+    practice
+      ?..shapeShift = shapeShift
+      ..useFlats = useFlats
+      ..soundShift = _capo + song.tuning;
 
     return Scaffold(
       appBar: AppBar(
@@ -172,6 +305,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   )
                 : const SizedBox.shrink(),
           ),
+          IconButton(
+            tooltip: practice == null ? '연습 모드' : '연습 모드 끝내기',
+            isSelected: practice != null,
+            icon: const Icon(Icons.av_timer),
+            selectedIcon: Icon(Icons.av_timer, color: scheme.primary),
+            onPressed: _togglePractice,
+          ),
           _DiagramToggle(
             on: _showDiagrams,
             onTap: () => setState(() => _showDiagrams = !_showDiagrams),
@@ -191,7 +331,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       // 악보의 빈 곳을 누르면 자동 스크롤 시작/멈춤 (코드를 누르면 운지표가 떠요)
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _toggleAutoScroll,
+        // 연습 모드에서는 메트로놈이 화면을 넘겨 주니까 자동 스크롤은 쉬어요.
+        onTap: practice == null ? _toggleAutoScroll : null,
         child: SingleChildScrollView(
           controller: _scrollController,
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
@@ -231,13 +372,36 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              ChordSheetView(
-                lines: _lines,
-                semitones: shapeShift,
-                useFlats: ChordTransposer.usesFlats(shapeKey),
-                fontSize: _fontSize,
-                inlineDiagrams: _showDiagrams,
-              ),
+              if (practice == null)
+                ChordSheetView(
+                  lines: _lines,
+                  semitones: shapeShift,
+                  useFlats: useFlats,
+                  fontSize: _fontSize,
+                  inlineDiagrams: _showDiagrams,
+                )
+              else
+                ListenableBuilder(
+                  listenable: practice,
+                  builder: (context, _) => ChordSheetView(
+                    lines: _lines,
+                    semitones: shapeShift,
+                    useFlats: useFlats,
+                    fontSize: _fontSize,
+                    inlineDiagrams: _showDiagrams,
+                    activeStep: practice.steps.isEmpty ? null : practice.step,
+                    activeKey: _activeKey,
+                    marks: {
+                      for (final e in practice.results.entries)
+                        if (e.value.chord != null)
+                          e.key: switch (e.value.chord!.verdict) {
+                            ChordVerdict.good => SheetMark.good,
+                            ChordVerdict.close => SheetMark.close,
+                            _ => SheetMark.wrong,
+                          },
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -251,6 +415,12 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
           child: LayoutBuilder(
             builder: (context, box) {
+              if (practice != null) {
+                return PracticeBar(
+                  controller: practice,
+                  onShowCoach: _showCoach,
+                );
+              }
               final controls = [
                 _ControlCard(
                   icon: const Icon(Icons.music_note, size: 14),

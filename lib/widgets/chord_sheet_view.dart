@@ -4,6 +4,9 @@ import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
 import 'chord_diagram.dart';
 
+/// 연습 모드에서 코드 한 칸에 붙는 판정 표시.
+enum SheetMark { good, close, wrong }
+
 /// 코드 악보를 "코드는 위, 가사는 아래" 모양으로 그려요.
 class ChordSheetView extends StatelessWidget {
   const ChordSheetView({
@@ -13,6 +16,9 @@ class ChordSheetView extends StatelessWidget {
     required this.useFlats,
     this.fontSize = 18,
     this.inlineDiagrams = false,
+    this.activeStep,
+    this.activeKey,
+    this.marks = const {},
   });
 
   final List<SheetLine> lines;
@@ -25,6 +31,15 @@ class ChordSheetView extends StatelessWidget {
   /// 모든 코드 아래에 작은 운지표를 넣을지.
   final bool inlineDiagrams;
 
+  /// 연습 모드: 지금 칠 코드가 악보에서 몇 번째 코드인지 (0부터). 그 칸을 강조해요.
+  final int? activeStep;
+
+  /// 강조된 칸에 붙이는 키 (화면이 그 칸을 따라 내려가게 할 때 써요).
+  final GlobalKey? activeKey;
+
+  /// 연습 모드: 이미 친 코드들의 판정 (몇 번째 코드인지 → 판정).
+  final Map<int, SheetMark> marks;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -35,6 +50,14 @@ class ChordSheetView extends StatelessWidget {
       color: scheme.primary,
       height: 1.3,
     );
+
+    // 악보 전체에서 몇 번째 코드인지 세요 (연습 모드의 칸 번호와 같아요).
+    var chordCount = 0;
+    Color markColor(SheetMark mark) => switch (mark) {
+      SheetMark.good => const Color(0xFF2E8B57),
+      SheetMark.close => const Color(0xFFC98A00),
+      SheetMark.wrong => scheme.error,
+    };
 
     Widget segmentsWrap(
       List<ChordSegment> segments, {
@@ -51,7 +74,12 @@ class ChordSheetView extends StatelessWidget {
             for (var i = 0; i < segments.length; i++) ...[
               // 원래 악보에서 줄이 바뀌던 자리: 조금 더 띄워서 구분해요.
               if (gaps.contains(i)) SizedBox(width: fontSize * 0.9),
-              _Segment(
+              _segment(
+                segments[i],
+                // 코드가 없는 가사 조각은 바로 앞 코드의 칸에 속해요.
+                (segments[i].chord ?? '').isNotEmpty
+                    ? chordCount++
+                    : chordCount - 1,
                 chord: segments[i].chord == null
                     ? null
                     : ChordTransposer.transposeChord(
@@ -61,6 +89,7 @@ class ChordSheetView extends StatelessWidget {
                       ),
                 lyric: segments[i].lyric,
                 chordStyle: chordStyle,
+                markColor: markColor,
                 diagramWidth: inlineDiagrams ? fontSize * 3.2 : null,
                 lyricStyle: lyricStyle,
                 hasAnyChord: hasAnyChord,
@@ -129,6 +158,48 @@ class ChordSheetView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
+    );
+  }
+}
+
+extension on ChordSheetView {
+  /// 조각 하나를 그려요. 연습 모드에서 지금 칠 칸이면 배경을 칠하고,
+  /// 이미 판정한 칸이면 코드 글자 색을 바꿔요.
+  Widget _segment(
+    ChordSegment segment,
+    int step, {
+    required String? chord,
+    required String lyric,
+    required TextStyle chordStyle,
+    required Color Function(SheetMark) markColor,
+    required double? diagramWidth,
+    required TextStyle lyricStyle,
+    required bool hasAnyChord,
+    required bool hasAnyLyric,
+  }) {
+    final mark = marks[step];
+    final child = _Segment(
+      chord: chord,
+      lyric: lyric,
+      chordStyle: mark == null
+          ? chordStyle
+          : chordStyle.copyWith(color: markColor(mark)),
+      diagramWidth: diagramWidth,
+      lyricStyle: lyricStyle,
+      hasAnyChord: hasAnyChord,
+      hasAnyLyric: hasAnyLyric,
+    );
+    if (activeStep == null || step != activeStep) return child;
+    return Builder(
+      // 강조된 칸의 첫 조각(코드가 붙은 조각)에만 키를 달아요.
+      key: (segment.chord ?? '').isNotEmpty ? activeKey : null,
+      builder: (context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: child,
+      ),
     );
   }
 }
