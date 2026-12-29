@@ -59,6 +59,31 @@ void main() {
     expect(find.text('시작할 코드: C (2/29)'), findsOneWidget);
   });
 
+  testWidgets('좁은 휴대폰 화면에서도 조작판이 넘치지 않고 시작할 수 있다', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+
+    // 가로 360: 글자를 줄인 시작 버튼
+    tester.view.physicalSize = const Size(360, 640);
+    await openSong(tester);
+    await tester.tap(find.byTooltip('연습 모드'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('시작'), findsOneWidget);
+
+    // 가로 320: 그림만 있는 시작 버튼
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('연습 시작'), findsOneWidget);
+    await tester.tap(find.byTooltip('연습 시작'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byTooltip('연습 멈춤'), findsOneWidget);
+    await tester.tap(find.byTooltip('연습 멈춤'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('연습 설정에서 박자와 코드 길이를 고를 수 있다', (tester) async {
     await openSong(tester);
     await tester.tap(find.byTooltip('연습 모드'));

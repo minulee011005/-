@@ -133,25 +133,56 @@ class PracticeBar extends StatelessWidget {
                     onTap: onShowCoach,
                   ),
                 ],
-                const Spacer(),
-                SizedBox(
-                  height: 40,
-                  child: FilledButton.icon(
-                    onPressed: c.steps.isEmpty ? null : c.toggle,
-                    style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    icon: Icon(
-                      c.running ? Icons.stop : Icons.play_arrow,
-                      size: 20,
-                    ),
-                    label: Text(c.running ? '연습 멈춤' : '연습 시작'),
+                const SizedBox(width: 6),
+                // 남은 폭에 맞춰요: 좁은 휴대폰에서는 글자를 줄이고, 더 좁으면 그림만.
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final name = c.running ? '연습 멈춤' : '연습 시작';
+                      final icon = Icon(
+                        c.running ? Icons.stop : Icons.play_arrow,
+                        size: 20,
+                      );
+                      final onPressed = c.steps.isEmpty ? null : c.toggle;
+                      final style = FilledButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: box.maxWidth < 80
+                            ? EdgeInsets.zero
+                            : const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(44, 40),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      );
+                      return Align(
+                        alignment: Alignment.centerRight,
+                        child: SizedBox(
+                          height: 40,
+                          child: box.maxWidth < 80
+                              ? Tooltip(
+                                  message: name,
+                                  child: FilledButton(
+                                    onPressed: onPressed,
+                                    style: style,
+                                    child: icon,
+                                  ),
+                                )
+                              : FilledButton.icon(
+                                  onPressed: onPressed,
+                                  style: style,
+                                  icon: icon,
+                                  label: Text(
+                                    box.maxWidth < 116
+                                        ? (c.running ? '멈춤' : '시작')
+                                        : name,
+                                  ),
+                                ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
