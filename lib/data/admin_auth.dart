@@ -19,6 +19,14 @@ class AdminAuth {
   @visibleForTesting
   static set online(bool v) => _online = v;
 
+  /// 온라인 저장소를 켜지 못했을 때 true. 누구인지 알 수 없으니 시험 기능을 숨겨요.
+  static bool connectFailed = false;
+
+  /// 아직 시험 중인 기능(연습 모드, 음원·사진에서 읽기, 빠르기·코드 길이)을 보여줄지.
+  /// 사이트에서는 관리자로 로그인했을 때만 보여요.
+  /// 모두에게 공개하려면 이 값을 true로 바꾸면 돼요.
+  static bool get showPreview => canEdit.value && !connectFailed;
+
   /// Supabase를 켠 뒤 한 번 불러요.
   static void attach() {
     _online = true;

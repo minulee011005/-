@@ -23,6 +23,12 @@ class SongListScreen extends StatefulWidget {
 class _SongListScreenState extends State<SongListScreen> {
   late Future<List<Song>> _songsFuture = widget.repository.fetchSongs();
 
+  /// 인터넷에서 목록을 받는 저장소가 이번에 못 받았는지.
+  bool get _fetchFailed {
+    final Object repo = widget.repository;
+    return AdminAuth.showPreview && repo is FetchStatus && repo.lastFetchFailed;
+  }
+
   void _reload() {
     final next = widget.repository.fetchSongs();
     setState(() {
@@ -182,7 +188,30 @@ class _SongListScreenState extends State<SongListScreen> {
             future: _songsFuture,
             builder: (context, snapshot) =>
                 snapshot.connectionState == ConnectionState.done &&
-                    LocalSongRepository.cloudUnavailable
+                    _fetchFailed &&
+                    (snapshot.data?.isNotEmpty ?? false)
+                // 인터넷이 끊겼지만 전에 받아 둔 목록이 있을 때
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.wifi_off, size: 16, color: scheme.error),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '인터넷에 연결되지 않아서, 전에 받아 둔 목록을 보여 주고 있어요.',
+                            style: TextStyle(fontSize: 12, color: scheme.error),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _reload,
+                          child: const Text('다시 불러오기'),
+                        ),
+                      ],
+                    ),
+                  )
+                : snapshot.connectionState == ConnectionState.done &&
+                      LocalSongRepository.cloudUnavailable
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: Row(
@@ -226,17 +255,37 @@ class _SongListScreenState extends State<SongListScreen> {
                       ]
                     : filtered;
                 if (songs.isEmpty) {
+                  // 왜 비었는지 가려서 알려 줘요: 못 받았는지, 검색에 안 걸렸는지,
+                  // 아직 곡이 없는지.
+                  final none = snapshot.data?.isEmpty ?? true;
+                  final failed = none && _fetchFailed;
                   return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Opacity(opacity: 0.35, child: BrandLogo(width: 140)),
-                        const SizedBox(height: 16),
-                        Text(
-                          '검색 결과가 없어요.',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Opacity(opacity: 0.35, child: BrandLogo(width: 140)),
+                          const SizedBox(height: 16),
+                          Text(
+                            failed
+                                ? '곡 목록을 불러오지 못했어요.\n인터넷 연결을 확인하고 다시 불러와 주세요.'
+                                : !none || !AdminAuth.showPreview
+                                ? '검색 결과가 없어요.'
+                                : '아직 등록된 곡이 없어요.\n아래 "새 곡"으로 첫 곡을 등록해 보세요.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                          if (failed) ...[
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: _reload,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('다시 불러오기'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   );
                 }

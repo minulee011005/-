@@ -1,0 +1,69 @@
+"""소리 조각을 음 하나하나의 세기로 바꾸는 계산.
+
+앱의 lib/practice/dsp/note_spectrum.dart 와 **똑같은 계산**이에요.
+모델은 여기서 만든 값으로 학습하고 앱에서는 Dart 쪽 값으로 쓰니까,
+한쪽을 고치면 다른 쪽도 같이 고치고 다시 학습해야 해요.
+(두 쪽이 같은지는 tools/make_fixture.py 가 만든 값으로 Dart 테스트가 확인해요.)
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+WINDOW = 16384
+MIN_HZ = 77.0
+MAX_HZ = 2000.0
+LOW_MIDI = 39
+HIGH_MIDI = 95
+SIZE = HIGH_MIDI - LOW_MIDI + 1
+PEAK_FLOOR = 0.03
+MAX_DETUNE = 0.4
+SILENCE_RMS = 0.004
+
+
+def note_spectrum(frames: np.ndarray, sample_rate: float):
+    """frames: (개수, WINDOW) 소리 조각들.
+
+    돌려주는 값: (음별 세기 (개수, SIZE) — 줄마다 합이 1, 소리 크기 (개수,), 쓸 수 있는 조각인지 (개수,))
+    """
+    frames = np.asarray(frames, dtype=np.float64)
+    n = frames.shape[1]
+    window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / (n - 1))
+    mag = np.abs(np.fft.rfft(frames * window, axis=1))
+
+    bin_hz = sample_rate / n
+    lo = max(2, int(np.floor(MIN_HZ / bin_hz)))
+    hi = min(n // 2 - 2, int(np.ceil(MAX_HZ / bin_hz)))
+
+    band = mag[:, lo - 1 : hi + 2]
+    peak = band.max(axis=1)
+    power = (band**2).sum(axis=1)
+    strength = np.sqrt(2 * power / 0.375) / n
+
+    m = mag[:, lo : hi + 1]
+    a = mag[:, lo - 1 : hi]
+    c = mag[:, lo + 1 : hi + 2]
+    is_peak = (m >= peak[:, None] * PEAK_FLOOR) & (m > a) & (m >= c)
+
+    denom = a - 2 * m + c
+    with np.errstate(divide="ignore", invalid="ignore"):
+        delta = np.where(denom == 0, 0.0, 0.5 * (a - c) / denom)
+    hz = (np.arange(lo, hi + 1)[None, :] + delta) * bin_hz
+    with np.errstate(divide="ignore", invalid="ignore"):
+        midi = 69 + 12 * np.log2(np.maximum(hz, 1e-9) / 440)
+    nearest = np.floor(midi + 0.5).astype(np.int64)
+    keep = (
+        is_peak
+        & (np.abs(midi - nearest) <= MAX_DETUNE)
+        & (nearest >= LOW_MIDI)
+        & (nearest <= HIGH_MIDI)
+    )
+
+    notes = np.zeros((frames.shape[0], SIZE), dtype=np.float64)
+    rows, cols = np.nonzero(keep)
+    np.add.at(notes, (rows, nearest[rows, cols] - LOW_MIDI), m[rows, cols])
+    total = notes.sum(axis=1)
+    valid = (peak > 0) & (strength >= SILENCE_RMS) & (total > 0)
+    notes[valid] /= total[valid, None]
+    notes[~valid] = 0
+    return notes.astype(np.float32), strength.astype(np.float32), valid

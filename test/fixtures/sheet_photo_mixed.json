@@ -1,0 +1,608 @@
+{
+ "lines": [
+  {
+   "text": "Amazing Grace",
+   "x0": 167,
+   "y0": 145,
+   "x1": 613,
+   "y1": 203,
+   "alt": [
+    {
+     "text": "Amaig",
+     "first": "Amazing",
+     "x0": 167,
+     "x1": 428,
+     "confidence": 0
+    },
+    {
+     "text": "Ga",
+     "first": "Grace",
+     "x0": 442,
+     "x1": 613,
+     "confidence": 0
+    }
+   ]
+  },
+  {
+   "text": "John Newton - Key G - 3/4",
+   "x0": 168,
+   "y0": 209,
+   "x1": 523,
+   "y1": 240,
+   "alt": [
+    {
+     "text": "b",
+     "first": "John",
+     "x0": 168,
+     "x1": 233,
+     "confidence": 0
+    },
+    {
+     "text": "mG3/4",
+     "first": "Newton",
+     "x0": 245,
+     "x1": 523,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "-",
+     "x0": 355,
+     "x1": 368,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "Key",
+     "x0": 378,
+     "x1": 421,
+     "confidence": 0
+    },
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 432,
+     "x1": 448,
+     "confidence": 92
+    },
+    {
+     "text": "B",
+     "first": "-",
+     "x0": 459,
+     "x1": 471,
+     "confidence": 27
+    },
+    {
+     "text": "3/4",
+     "first": "3/4",
+     "x0": 482,
+     "x1": 525,
+     "confidence": 93
+    }
+   ]
+  },
+  {
+   "text": "G             G7      Cc        G",
+   "x0": 166,
+   "y0": 285,
+   "x1": 899,
+   "y1": 327,
+   "alt": [
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 166,
+     "x1": 189,
+     "confidence": 92
+    },
+    {
+     "text": "G7",
+     "first": "G7",
+     "x0": 486,
+     "x1": 531,
+     "confidence": 87
+    },
+    {
+     "text": "C",
+     "first": "Cc",
+     "x0": 666,
+     "x1": 693,
+     "confidence": 0
+    },
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 875,
+     "x1": 899,
+     "confidence": 85
+    }
+   ]
+  },
+  {
+   "text": "Amazing grace how sweet the sound",
+   "x0": 164,
+   "y0": 338,
+   "x1": 921,
+   "y1": 371,
+   "alt": [
+    {
+     "text": "Amaig",
+     "first": "Amazing",
+     "x0": 164,
+     "x1": 324,
+     "confidence": 0
+    },
+    {
+     "text": "ga",
+     "first": "grace",
+     "x0": 349,
+     "x1": 461,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "how",
+     "x0": 488,
+     "x1": 554,
+     "confidence": 0
+    },
+    {
+     "text": "s",
+     "first": "sweet",
+     "x0": 580,
+     "x1": 690,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "the",
+     "x0": 719,
+     "x1": 782,
+     "confidence": 0
+    },
+    {
+     "text": "sud",
+     "first": "sound",
+     "x0": 810,
+     "x1": 921,
+     "confidence": 0
+    }
+   ]
+  },
+  {
+   "text": "G                  Em      D   D7",
+   "x0": 163,
+   "y0": 385,
+   "x1": 920,
+   "y1": 413,
+   "alt": [
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 163,
+     "x1": 187,
+     "confidence": 91
+    },
+    {
+     "text": "Em",
+     "first": "Em",
+     "x0": 600,
+     "x1": 648,
+     "confidence": 94
+    },
+    {
+     "text": "D",
+     "first": "D",
+     "x0": 784,
+     "x1": 807,
+     "confidence": 88
+    },
+    {
+     "text": "D7",
+     "first": "D7",
+     "x0": 876,
+     "x1": 920,
+     "confidence": 86
+    }
+   ]
+  },
+  {
+   "text": "That saved a wretch like me",
+   "x0": 163,
+   "y0": 434,
+   "x1": 782,
+   "y1": 461,
+   "alt": [
+    {
+     "text": "a",
+     "first": "That",
+     "x0": 163,
+     "x1": 250,
+     "confidence": 0
+    },
+    {
+     "text": "sad",
+     "first": "saved",
+     "x0": 279,
+     "x1": 392,
+     "confidence": 0
+    },
+    {
+     "text": "a",
+     "first": "a",
+     "x0": 416,
+     "x1": 436,
+     "confidence": 96
+    },
+    {
+     "text": "",
+     "first": "wretch",
+     "x0": 463,
+     "x1": 598,
+     "confidence": 0
+    },
+    {
+     "text": "1i",
+     "first": "like",
+     "x0": 627,
+     "x1": 713,
+     "confidence": 0
+    },
+    {
+     "text": "m",
+     "first": "me",
+     "x0": 738,
+     "x1": 782,
+     "confidence": 0
+    }
+   ]
+  },
+  {
+   "text": "G           G7       Cc       G",
+   "x0": 159,
+   "y0": 478,
+   "x1": 854,
+   "y1": 520,
+   "alt": [
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 159,
+     "x1": 184,
+     "confidence": 89
+    },
+    {
+     "text": "G7",
+     "first": "G7",
+     "x0": 437,
+     "x1": 482,
+     "confidence": 92
+    },
+    {
+     "text": "C",
+     "first": "Cc",
+     "x0": 641,
+     "x1": 668,
+     "confidence": 6
+    },
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 830,
+     "x1": 854,
+     "confidence": 87
+    }
+   ]
+  },
+  {
+   "text": "I once was lost but now am found",
+   "x0": 162,
+   "y0": 531,
+   "x1": 900,
+   "y1": 558,
+   "alt": [
+    {
+     "text": "1",
+     "first": "I",
+     "x0": 162,
+     "x1": 177,
+     "confidence": 0
+    },
+    {
+     "text": "m",
+     "first": "once",
+     "x0": 206,
+     "x1": 295,
+     "confidence": 0
+    },
+    {
+     "text": "as",
+     "first": "was",
+     "x0": 322,
+     "x1": 388,
+     "confidence": 0
+    },
+    {
+     "text": "1us",
+     "first": "lost",
+     "x0": 417,
+     "x1": 503,
+     "confidence": 0
+    },
+    {
+     "text": "bu",
+     "first": "but",
+     "x0": 530,
+     "x1": 596,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "now",
+     "x0": 624,
+     "x1": 691,
+     "confidence": 0
+    },
+    {
+     "text": "am",
+     "first": "am",
+     "x0": 716,
+     "x1": 761,
+     "confidence": 95
+    },
+    {
+     "text": "ud",
+     "first": "found",
+     "x0": 788,
+     "x1": 900,
+     "confidence": 0
+    }
+   ]
+  },
+  {
+   "text": "Em          D/F#   G",
+   "x0": 156,
+   "y0": 577,
+   "x1": 623,
+   "y1": 611,
+   "alt": [
+    {
+     "text": "Em",
+     "first": "Em",
+     "x0": 156,
+     "x1": 205,
+     "confidence": 96
+    },
+    {
+     "text": "D/F#",
+     "first": "D/F#",
+     "x0": 436,
+     "x1": 527,
+     "confidence": 81
+    },
+    {
+     "text": "G",
+     "first": "G",
+     "x0": 598,
+     "x1": 623,
+     "confidence": 89
+    }
+   ]
+  },
+  {
+   "text": "Was blind but now I see",
+   "x0": 156,
+   "y0": 629,
+   "x1": 689,
+   "y1": 657,
+   "alt": [
+    {
+     "text": "as",
+     "first": "Was",
+     "x0": 156,
+     "x1": 222,
+     "confidence": 0
+    },
+    {
+     "text": "bid",
+     "first": "blind",
+     "x0": 249,
+     "x1": 364,
+     "confidence": 0
+    },
+    {
+     "text": "bu",
+     "first": "but",
+     "x0": 389,
+     "x1": 455,
+     "confidence": 0
+    },
+    {
+     "text": "",
+     "first": "now",
+     "x0": 483,
+     "x1": 551,
+     "confidence": 0
+    },
+    {
+     "text": "1",
+     "first": "I",
+     "x0": 579,
+     "x1": 594,
+     "confidence": 0
+    },
+    {
+     "text": "s",
+     "first": "see",
+     "x0": 624,
+     "x1": 689,
+     "confidence": 0
+    }
+   ]
+  },
+  {
+   "text": "Am    Dm   G7    C",
+   "x0": 148,
+   "y0": 731,
+   "x1": 751,
+   "y1": 782,
+   "alt": [
+    {
+     "text": "Am",
+     "first": "Am",
+     "x0": 148,
+     "x1": 219,
+     "confidence": 96
+    },
+    {
+     "text": "Dm",
+     "first": "Dm",
+     "x0": 354,
+     "x1": 424,
+     "confidence": 96
+    },
+    {
+     "text": "G7",
+     "first": "G7",
+     "x0": 527,
+     "x1": 584,
+     "confidence": 92
+    },
+    {
+     "text": "C",
+     "first": "C",
+     "x0": 723,
+     "x1": 751,
+     "confidence": 48
+    }
+   ]
+  },
+  {
+   "text": "새야 새야 파랑새야 녹두밭에 앉지 마라",
+   "x0": 153,
+   "y0": 788,
+   "x1": 924,
+   "y1": 831,
+   "alt": null
+  },
+  {
+   "text": "F     Bb   E7 Am",
+   "x0": 148,
+   "y0": 849,
+   "x1": 699,
+   "y1": 885,
+   "alt": [
+    {
+     "text": "F",
+     "first": "F",
+     "x0": 148,
+     "x1": 176,
+     "confidence": 91
+    },
+    {
+     "text": "Bb",
+     "first": "Bb",
+     "x0": 366,
+     "x1": 419,
+     "confidence": 96
+    },
+    {
+     "text": "E7",
+     "first": "E7",
+     "x0": 523,
+     "x1": 575,
+     "confidence": 91
+    },
+    {
+     "text": "Am",
+     "first": "Am",
+     "x0": 630,
+     "x1": 699,
+     "confidence": 95
+    }
+   ]
+  },
+  {
+   "text": "녹두꽃이 떨어지면 YX 장수 울고 간다",
+   "x0": 149,
+   "y0": 903,
+   "x1": 924,
+   "y1": 947,
+   "alt": null
+  },
+  {
+   "text": "C#m F#m7 87 E",
+   "x0": 141,
+   "y0": 1028,
+   "x1": 563,
+   "y1": 1066,
+   "alt": [
+    {
+     "text": "C#m",
+     "first": "C#m",
+     "x0": 141,
+     "x1": 234,
+     "confidence": 93
+    },
+    {
+     "text": "F#m7",
+     "first": "F#m7",
+     "x0": 287,
+     "x1": 404,
+     "confidence": 73
+    },
+    {
+     "text": "B7",
+     "first": "87",
+     "x0": 442,
+     "x1": 497,
+     "confidence": 92
+    },
+    {
+     "text": "E",
+     "first": "E",
+     "x0": 535,
+     "x1": 563,
+     "confidence": 93
+    }
+   ]
+  },
+  {
+   "text": "Asus4 A Dmaj7 Gadd9",
+   "x0": 140,
+   "y0": 1086,
+   "x1": 660,
+   "y1": 1131,
+   "alt": [
+    {
+     "text": "Asus4",
+     "first": "Asus4",
+     "x0": 140,
+     "x1": 258,
+     "confidence": 78
+    },
+    {
+     "text": "A",
+     "first": "A",
+     "x0": 297,
+     "x1": 330,
+     "confidence": 95
+    },
+    {
+     "text": "Dmaj7",
+     "first": "Dmaj7",
+     "x0": 365,
+     "x1": 494,
+     "confidence": 66
+    },
+    {
+     "text": "Gadd9",
+     "first": "Gadd9",
+     "x0": 531,
+     "x1": 660,
+     "confidence": 89
+    }
+   ]
+  }
+ ]
+}

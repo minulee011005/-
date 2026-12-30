@@ -14,6 +14,8 @@ class Song {
     this.capo = 0,
     this.tuning = 0,
     this.note,
+    this.bpm,
+    this.beats,
   });
 
   final String id;
@@ -39,6 +41,24 @@ class Song {
   /// 연주 팁 같은 짧은 메모 (선택).
   final String? note;
 
+  /// 곡의 빠르기 (선택). 연습 모드가 처음 켜질 때 이 빠르기로 시작해요.
+  final int? bpm;
+
+  /// 코드마다의 길이(박). 악보에 코드가 적힌 순서대로예요.
+  /// null인 칸은 "따로 정하지 않음"(연습 화면에서 고른 길이를 따라요).
+  /// 길이를 하나도 정하지 않은 곡은 목록 자체가 null이에요.
+  ///
+  /// 악보 글([sheet])과 따로 저장해요. 그래서 예전 버전 앱은 이 값을 모른 채
+  /// 악보를 그대로 보여 주고, **예전 버전에서 곡을 고쳐 저장하면 이 값은 사라져요.**
+  final List<int?>? beats;
+
+  /// 코드 하나에 적을 수 있는 가장 긴 길이(박).
+  static const maxBeats = 32;
+
+  /// 곡에 적을 수 있는 빠르기 범위.
+  static const minBpm = 30;
+  static const maxBpm = 300;
+
   Song copyWith({
     String? title,
     String? artist,
@@ -47,6 +67,8 @@ class Song {
     int? capo,
     int? tuning,
     String? note,
+    int? bpm,
+    List<int?>? beats,
   }) => Song(
     id: id,
     title: title ?? this.title,
@@ -56,6 +78,8 @@ class Song {
     capo: capo ?? this.capo,
     tuning: tuning ?? this.tuning,
     note: note ?? this.note,
+    bpm: bpm ?? this.bpm,
+    beats: beats ?? this.beats,
   );
 
   Map<String, Object?> toJson() => {
@@ -67,6 +91,9 @@ class Song {
     'capo': capo,
     'tuning': tuning,
     'note': note,
+    // 빠르기를 안 적은 곡은 저장되는 모양이 예전과 똑같아요.
+    'bpm': ?bpm,
+    'beats': ?beats,
   };
 
   factory Song.fromJson(Map<String, Object?> j) => Song(
@@ -78,5 +105,22 @@ class Song {
     capo: (j['capo'] as num?)?.toInt() ?? 0,
     tuning: (j['tuning'] as num?)?.toInt() ?? 0,
     note: j['note'] as String?,
+    bpm: _readBpm(j['bpm']),
+    beats: _readBeats(j['beats']),
   );
+
+  static List<int?>? _readBeats(Object? value) {
+    if (value is! List) return null;
+    final beats = <int?>[
+      for (final v in value)
+        v is num && v >= 1 && v <= maxBeats ? v.round() : null,
+    ];
+    return beats.any((b) => b != null) ? beats : null;
+  }
+
+  static int? _readBpm(Object? value) {
+    if (value is! num) return null;
+    final bpm = value.round();
+    return bpm >= minBpm && bpm <= maxBpm ? bpm : null;
+  }
 }
