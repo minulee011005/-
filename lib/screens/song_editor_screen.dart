@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chord/key_detector.dart';
 import '../chord/sheet_editing.dart';
+import '../data/admin_auth.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../transcribe/audio_file.dart';
@@ -35,6 +36,9 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
       ? [EditLine()]
       : EditLine.parse(widget.song!.sheet, beats: widget.song!.beats);
   bool _saving = false;
+
+  /// 시험 중인 기능을 보여줄지 (관리자만). 편집하는 동안에는 바뀌지 않아요.
+  final _preview = AdminAuth.showPreview;
 
   /// 새 곡의 id. 저장에 실패해서 다시 시도해도 같은 곡으로 저장되게 한 번만 정해요.
   late final _newId = 'user-${DateTime.now().millisecondsSinceEpoch}';
@@ -184,7 +188,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
     final dirty = _draft() != _opened;
     return PopScope(
       // 고친 것이 없으면 그냥 나가고, 있으면 먼저 물어봐요.
-      canPop: !dirty,
+      canPop: !dirty || !_preview,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmLeave();
       },
@@ -218,6 +222,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
           return _LineCard(
             key: ObjectKey(line),
             number: index + 1,
+            preview: _preview,
             line: line,
             onChanged: () => setState(() {}),
             onDelete: () => setState(() => _lines.removeAt(index)),
@@ -251,65 +256,71 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             ),
             const SizedBox(height: 8),
             // 좁은 화면에서는 빠르기와 카포가 두 줄로 나뉘어요.
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('빠르기'),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 64,
-                      child: Semantics(
-                        label: '빠르기 (BPM)',
-                        child: TextField(
-                          controller: _bpm,
-                          keyboardType: TextInputType.number,
-                          textAlign: TextAlign.center,
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            hintText: '없음',
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: _preview
+                    ? WrapAlignment.spaceBetween
+                    : WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  if (_preview)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('빠르기'),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 64,
+                          child: Semantics(
+                            label: '빠르기 (BPM)',
+                            child: TextField(
+                              controller: _bpm,
+                              keyboardType: TextInputType.number,
+                              textAlign: TextAlign.center,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                hintText: '없음',
+                              ),
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        const Text('BPM'),
+                      ],
+                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('카포'),
+                      IconButton(
+                        tooltip: '카포 내리기',
+                        onPressed: _capo > 0
+                            ? () => setState(() => _capo--)
+                            : null,
+                        icon: const Icon(Icons.remove),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Text('BPM'),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('카포'),
-                    IconButton(
-                      tooltip: '카포 내리기',
-                      onPressed: _capo > 0
-                          ? () => setState(() => _capo--)
-                          : null,
-                      icon: const Icon(Icons.remove),
-                    ),
-                    Text(
-                      _capo == 0 ? '없음' : '$_capo',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(
-                      tooltip: '카포 올리기',
-                      onPressed: _capo < 9
-                          ? () => setState(() => _capo++)
-                          : null,
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
-                ),
-              ],
+                      Text(
+                        _capo == 0 ? '없음' : '$_capo',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        tooltip: '카포 올리기',
+                        onPressed: _capo < 9
+                            ? () => setState(() => _capo++)
+                            : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 4),
             Text(
-              '줄마다 가사를 쓰고, 아래 코드 버튼을 고른 뒤 가사의 글자를 누르면 그 글자 위에 코드가 붙어요. '
-              '고른 코드를 몇 박 치는지는 옆의 "길이"에서 정해요.',
+              '줄마다 가사를 쓰고, 아래 코드 버튼을 고른 뒤 가사의 글자를 누르면 그 글자 위에 코드가 붙어요.'
+              '${_preview ? ' 고른 코드를 몇 박 치는지는 옆의 "길이"에서 정해요.' : ''}',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ],
@@ -400,7 +411,7 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
             icon: const Icon(Icons.content_copy, size: 18),
             label: const Text('줄 복사'),
           ),
-          if (canPickAudioFile)
+          if (_preview && canPickAudioFile)
             OutlinedButton.icon(
               onPressed: () => _addDraft(
                 () => showTranscribeSheet(
@@ -414,14 +425,14 @@ class _SongEditorScreenState extends State<SongEditorScreen> {
               icon: const Icon(Icons.audio_file_outlined, size: 18),
               label: const Text('음원에서 코드 뽑기'),
             ),
-          if (canReadSheetPhoto)
+          if (_preview && canReadSheetPhoto)
             OutlinedButton.icon(
               onPressed: () => _addDraft(() => showSheetPhotoSheet(context)),
               icon: const Icon(Icons.photo_outlined, size: 18),
               label: const Text('사진에서 악보 읽기'),
             ),
           // 이 기기에서 안 되는 기능은 어디서 되는지 알려 줘요.
-          if (!canPickAudioFile || !canReadSheetPhoto)
+          if (_preview && (!canPickAudioFile || !canReadSheetPhoto))
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -444,6 +455,7 @@ class _LineCard extends StatefulWidget {
   const _LineCard({
     super.key,
     required this.number,
+    required this.preview,
     required this.line,
     required this.onChanged,
     required this.onDelete,
@@ -453,6 +465,9 @@ class _LineCard extends StatefulWidget {
   });
 
   final int number;
+
+  /// 시험 중인 기능(코드 길이, 쉼)을 보여줄지.
+  final bool preview;
   final EditLine line;
   final VoidCallback onChanged;
   final VoidCallback onDelete;
@@ -638,28 +653,32 @@ class _LineCardState extends State<_LineCard> {
                 children: [
                   for (var i = 0; i < line.chords.length; i++)
                     _chordChip(i, scheme),
-                  _beatsButton(scheme),
-                  Tooltip(
-                    message: '쉼 넣기 (반주 없이 쉬는 칸)',
-                    child: InkWell(
-                      onTap: _addRest,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: scheme.outlineVariant),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '+ 쉼',
-                          style: TextStyle(fontSize: 12, color: scheme.primary),
+                  if (widget.preview) _beatsButton(scheme),
+                  if (widget.preview)
+                    Tooltip(
+                      message: '쉼 넣기 (반주 없이 쉬는 칸)',
+                      child: InkWell(
+                        onTap: _addRest,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: scheme.outlineVariant),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '+ 쉼',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.primary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],

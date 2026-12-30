@@ -205,7 +205,19 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    AdminAuth.canEdit.addListener(_onAdminChanged);
+  }
+
+  // 로그인/로그아웃하면 관리자에게만 보이는 것을 다시 그려요.
+  void _onAdminChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    AdminAuth.canEdit.removeListener(_onAdminChanged);
     final practice = _practice;
     if (practice != null) {
       practice.stop(); // 치던 중이면 여기까지를 기록에 남겨요.
@@ -304,7 +316,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   /// 코드마다의 길이 (곡에 적혀 있고, 악보의 코드 수와 맞을 때만).
   List<int?>? get _stepBeats {
     final beats = _song.beats;
-    if (beats == null) return null;
+    if (beats == null || !AdminAuth.showPreview) return null;
     final steps = buildPracticeSteps(_lines, beats: beats);
     return steps.any((s) => s.beats != null)
         ? [for (final s in steps) s.beats]
@@ -356,13 +368,15 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   )
                 : const SizedBox.shrink(),
           ),
-          IconButton(
-            tooltip: practice == null ? '연습 모드' : '연습 모드 끝내기',
-            isSelected: practice != null,
-            icon: const Icon(Icons.av_timer),
-            selectedIcon: Icon(Icons.av_timer, color: scheme.primary),
-            onPressed: _togglePractice,
-          ),
+          // 아직 시험 중이라 관리자에게만 보여요 (켜 둔 연습은 끌 수 있게 남겨요).
+          if (AdminAuth.showPreview || practice != null)
+            IconButton(
+              tooltip: practice == null ? '연습 모드' : '연습 모드 끝내기',
+              isSelected: practice != null,
+              icon: const Icon(Icons.av_timer),
+              selectedIcon: Icon(Icons.av_timer, color: scheme.primary),
+              onPressed: _togglePractice,
+            ),
           _DiagramToggle(
             on: _showDiagrams,
             onTap: () => setState(() => _showDiagrams = !_showDiagrams),

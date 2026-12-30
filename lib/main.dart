@@ -21,6 +21,7 @@ Future<void> main() async {
       repository = SupabaseSongRepository();
     } catch (_) {
       // 연결이 안 되면 앱 안의 곡만으로 열어요.
+      AdminAuth.connectFailed = true;
     }
   }
   runApp(ChordApp(repository: repository));

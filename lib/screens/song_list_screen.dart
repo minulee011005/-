@@ -26,7 +26,7 @@ class _SongListScreenState extends State<SongListScreen> {
   /// 인터넷에서 목록을 받는 저장소가 이번에 못 받았는지.
   bool get _fetchFailed {
     final Object repo = widget.repository;
-    return repo is FetchStatus && repo.lastFetchFailed;
+    return AdminAuth.showPreview && repo is FetchStatus && repo.lastFetchFailed;
   }
 
   void _reload() {
@@ -270,7 +270,7 @@ class _SongListScreenState extends State<SongListScreen> {
                           Text(
                             failed
                                 ? '곡 목록을 불러오지 못했어요.\n인터넷 연결을 확인하고 다시 불러와 주세요.'
-                                : !none
+                                : !none || !AdminAuth.showPreview
                                 ? '검색 결과가 없어요.'
                                 : '아직 등록된 곡이 없어요.\n아래 "새 곡"으로 첫 곡을 등록해 보세요.',
                             textAlign: TextAlign.center,
