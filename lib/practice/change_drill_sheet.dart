@@ -240,9 +240,14 @@ Future<DrillPair?> _pickPair(
                         ),
                       ),
                       Text(
-                        switch (history.best(p.first, p.second, seconds: 60)) {
-                          null => '기록 없음 ›',
-                          final best => '최고 1분 ${best.changes}번 ›',
+                        // 1분 기록이 없으면 30초 기록이라도 보여 줘요.
+                        switch ((
+                          history.best(p.first, p.second, seconds: 60),
+                          history.best(p.first, p.second, seconds: 30),
+                        )) {
+                          (final best?, _) => '최고 1분 ${best.changes}번 ›',
+                          (null, final best?) => '최고 30초 ${best.changes}번 ›',
+                          _ => '기록 없음 ›',
                         },
                         style: TextStyle(
                           fontSize: 13,

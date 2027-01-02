@@ -5,6 +5,7 @@
 //     DRILL_LIMIT=40            녹음 몇 개만
 //     DRILL_OUT=파일.md          표를 파일로도 저장
 //     DRILL_LEVEL=-30           전체가 30dB 작게 들어와요.
+//     DRILL_BY=player           연주자(악기)마다 따로 (player, genre)
 //
 // 재는 것 넷:
 //   1. 이어진 연주: 녹음에서 두 코드가 번갈아 나오는 대목(A B A ...)을 그대로 들려줘요.
@@ -140,6 +141,7 @@ void main() {
     final level = double.tryParse(env['DRILL_LEVEL'] ?? '');
     final fingering = env['DRILL_FINGERING'] == '1';
     final debug = env['DRILL_DEBUG'] == '1';
+    final by = env['DRILL_BY'];
     var shownDebug = 0;
     final temp = Directory.systemTemp.createTempSync('eval_drill');
     final scores = <String, Map<String, Score>>{};
@@ -189,7 +191,12 @@ void main() {
             segments.add(Segment(chord, start, end));
           }
         }
-        final source = p[0];
+        // DRILL_BY 로 연주자(악기)나 갈래마다 따로 모아요.
+        final source = switch (by) {
+          'player' => '${p[0]} {${p[1]}}',
+          'genre' => '${p[0]} {${p[2]}}',
+          _ => p[0],
+        };
 
         // 1, 3, 4. 두 코드가 번갈아 나오는 대목.
         for (var i = 0; i + 1 < segments.length;) {

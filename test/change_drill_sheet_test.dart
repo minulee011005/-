@@ -316,6 +316,50 @@ void main() {
       expect(find.text('시작'), findsOneWidget);
     });
 
+    testWidgets('고르는 창은 1분 기록이 없으면 30초 기록을 보여 준다', (tester) async {
+      final history = DrillHistory()
+        ..add(
+          'G',
+          'C',
+          const DrillResult(changes: 14, clean: 14, unclear: 0, seconds: 30),
+        )
+        ..add(
+          'G',
+          'D',
+          const DrillResult(changes: 14, clean: 14, unclear: 0, seconds: 30),
+        )
+        ..add(
+          'G',
+          'D',
+          const DrillResult(changes: 31, clean: 30, unclear: 0, seconds: 60),
+        );
+      await history.save();
+      final c = PracticeController(
+        audio: CountingAudio(),
+        steps: stepsOf('[G]가 [C]나 [G]다 [D]라 [G]마 [C]바'),
+      );
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDrillPicker(context, c),
+                child: const Text('열기'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('열기'));
+      await tester.pumpAndSettle();
+      // 30초만 해 본 전환을 "기록 없음"이라고 하지 않아요.
+      expect(find.text('최고 30초 14번 ›'), findsOneWidget);
+      // 1분 기록이 있으면 그것을 보여 줘요.
+      expect(find.text('최고 1분 31번 ›'), findsOneWidget);
+      expect(find.text('기록 없음 ›'), findsNothing);
+    });
+
     testWidgets('훈련할 수 없는 자리는 까닭을 알려 준다', (tester) async {
       final c = PracticeController(
         audio: FakeAudio(),

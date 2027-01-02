@@ -567,40 +567,77 @@ class PracticeHistory {
     return list.take(limit).toList();
   }
 
+  /// 통째로 읽지 못한 기록을 그대로 옮겨 두는 자리. 다음 저장이 덮어써도
+  /// 원래 글자는 남아요.
+  static const _brokenKey = 'practice.history.broken';
+
   static Future<PracticeHistory> load() async {
+    SharedPreferences? prefs;
+    String? raw;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_key);
+      prefs = await SharedPreferences.getInstance();
+      raw = prefs.getString(_key);
       if (raw == null) return PracticeHistory();
       final j = jsonDecode(raw) as Map<String, Object?>;
-      return PracticeHistory(
-        chords: {
-          for (final e in ((j['chords'] as Map?) ?? const {}).entries)
-            e.key as String: ChordStat.fromJson(
-              (e.value as Map).cast<String, Object?>(),
-            ),
-        },
-        sessions: [
-          for (final s in (j['sessions'] as List?) ?? const [])
+      // 한 항목이 망가져 있어도 나머지 기록은 살려요. 예전에는 하나만 못
+      // 읽어도 빈 기록으로 시작해서, 다음 저장 때 전부 지워졌어요.
+      final chords = <String, ChordStat>{};
+      for (final e in _entries(j['chords'])) {
+        _tolerant(() {
+          chords[e.key as String] = ChordStat.fromJson(
+            (e.value as Map).cast<String, Object?>(),
+          );
+        });
+      }
+      final sessions = <SessionRecord>[];
+      for (final s in (j['sessions'] is List ? j['sessions'] as List : [])) {
+        _tolerant(() {
+          sessions.add(
             SessionRecord.fromJson((s as Map).cast<String, Object?>()),
-        ],
-        spots: {
-          for (final song in ((j['spots'] as Map?) ?? const {}).entries)
-            song.key as String: {
-              for (final e in (song.value as Map).entries)
-                int.parse(e.key as String): SpotStat.fromJson(
-                  (e.value as Map).cast<String, Object?>(),
-                ),
-            },
-        },
-        days: {
-          for (final e in ((j['days'] as Map?) ?? const {}).entries)
-            int.parse(e.key as String): (e.value as num).toInt(),
-        },
+          );
+        });
+      }
+      final spots = <String, Map<int, SpotStat>>{};
+      for (final song in _entries(j['spots'])) {
+        for (final e in _entries(song.value)) {
+          _tolerant(() {
+            final stat = SpotStat.fromJson(
+              (e.value as Map).cast<String, Object?>(),
+            );
+            (spots[song.key as String] ??= {})[int.parse(e.key as String)] =
+                stat;
+          });
+        }
+      }
+      final days = <int, int>{};
+      for (final e in _entries(j['days'])) {
+        _tolerant(() {
+          days[int.parse(e.key as String)] = (e.value as num).toInt();
+        });
+      }
+      return PracticeHistory(
+        chords: chords,
+        sessions: sessions,
+        spots: spots,
+        days: days,
       );
     } catch (_) {
+      if (prefs != null && raw != null) {
+        try {
+          await prefs.setString(_brokenKey, raw);
+        } catch (_) {}
+      }
       return PracticeHistory();
     }
+  }
+
+  static Iterable<MapEntry<Object?, Object?>> _entries(Object? map) =>
+      map is Map ? map.entries : const [];
+
+  static void _tolerant(void Function() read) {
+    try {
+      read();
+    } catch (_) {}
   }
 
   Future<void> save() async {
