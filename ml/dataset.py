@@ -9,6 +9,8 @@
 
     python dataset.py             → data/features.npz 를 만들어요
     python dataset.py --augment   → data/features_aug.npz (같은 녹음을 여러 조건으로 바꾼 것까지)
+    python dataset.py --songs     → data/features_aug_songs.npz (바꾼 소리의 절반에 다른 노래도 섞어요.
+                                    data/gtzan 의 음원이 있어야 해요)
 
 --augment: 녹음마다 원본에 더해 바꾼 소리 4개를 만들어요. 실제로 쓰일 조건을 흉내 내요.
     - 음높이 옮기기: 카포를 끼우거나 반음 내린 기타 (GuitarSet에는 카포 녹음이 없어요)
@@ -87,8 +89,44 @@ def shift_pitch(audio: np.ndarray, semitones: int):
     return out.astype(np.float32), float(ratio)
 
 
-def change_sound(audio: np.ndarray, sample_rate: float, rng: np.random.Generator):
-    """음색·잡음·울림을 무작위로 바꿔요."""
+SONG_POOL = 70  # GTZAN 장르마다 0~69번 곡만 학습용으로 섞어요 (70번부터는 stress.py 가 시험에만 써요)
+
+
+def song_pool():
+    """같이 틀어 놓은 노래로 쓸 음원들 (data/gtzan, 없으면 빈 목록)."""
+    out = []
+    for path in sorted((DATA / "gtzan" / "genres").rglob("*.wav")):
+        number = path.stem.rsplit(".", 1)[-1]
+        if number.isdigit() and int(number) < SONG_POOL:
+            out.append(path)
+    return out
+
+
+def mix_song(audio: np.ndarray, sample_rate: float, rng: np.random.Generator, songs: list):
+    """다른 노래를 신호보다 3~20dB 작게 섞어요 (원곡이나 TV를 틀어 놓고 칠 때)."""
+    for _ in range(10):
+        try:
+            other_rate, other = load_audio(songs[int(rng.integers(len(songs)))])
+            break
+        except Exception:  # 깨진 파일이 몇 개 있어요
+            other = None
+    if other is None or len(other) == 0:
+        return audio
+    if other_rate != sample_rate:
+        ratio = Fraction(int(sample_rate), int(other_rate)).limit_denominator(1000)
+        other = signal.resample_poly(other, ratio.numerator, ratio.denominator)
+    # 작은 스피커에서 나온 소리처럼 낮은 쪽을 깎아요.
+    b, a = signal.butter(2, rng.uniform(120, 400), "highpass", fs=sample_rate)
+    other = signal.lfilter(b, a, other)
+    start = int(rng.integers(len(other)))
+    other = np.tile(np.roll(other, -start), int(np.ceil(len(audio) / len(other))))[: len(audio)]
+    level = np.sqrt((audio**2).mean()) or 1.0
+    other_level = np.sqrt((other**2).mean()) or 1.0
+    return audio + other * level * 10 ** (-rng.uniform(3, 20) / 20) / other_level
+
+
+def change_sound(audio: np.ndarray, sample_rate: float, rng: np.random.Generator, songs: list | None = None):
+    """음색·잡음·울림을 무작위로 바꿔요. songs 를 주면 절반은 다른 노래도 섞어요."""
     out = audio.astype(np.float64)
     # 낮은 소리가 약한 마이크 (휴대폰): 80~300Hz 아래를 깎아요.
     if rng.random() < 0.7:
@@ -114,6 +152,8 @@ def change_sound(audio: np.ndarray, sample_rate: float, rng: np.random.Generator
         noise = signal.lfilter(b, a, noise)
     noise *= level * 10 ** (-rng.uniform(15, 40) / 20) / (np.sqrt((noise**2).mean()) or 1.0)
     out = out + noise
+    if songs and rng.random() < 0.5:
+        out = mix_song(out, sample_rate, rng, songs)
     peak = np.abs(out).max() or 1.0
     return (out / peak * rng.uniform(0.2, 0.9)).astype(np.float32)
 
@@ -123,12 +163,13 @@ def frames_and_labels(
     jams_path: Path,
     semitones: int = 0,
     rng: np.random.Generator | None = None,
+    songs: list | None = None,
 ):
     """rng 를 주면 음색·잡음·울림을 바꾼 소리로 만들어요."""
     sample_rate, audio = load_audio(wav_path)
     audio, stretch = shift_pitch(audio, semitones)
     if rng is not None:
-        audio = change_sound(audio, sample_rate, rng)
+        audio = change_sound(audio, sample_rate, rng, songs)
     ends = np.arange(WINDOW, len(audio) + 1, HOP)
     if len(ends) == 0:
         return None
@@ -151,7 +192,7 @@ def frames_and_labels(
     return notes[valid], labels[valid], strings[valid], strength[valid]
 
 
-def build(limit: int | None = None, augment: bool = False):
+def build(limit: int | None = None, augment: bool = False, songs: bool = False):
     wavs = sorted((DATA / "audio").rglob("*_mic.wav"))
     if limit:
         wavs = wavs[:limit]
@@ -159,6 +200,9 @@ def build(limit: int | None = None, augment: bool = False):
         sys.exit("data/audio 에 *_mic.wav 파일이 없어요. README 의 내려받기부터 해 주세요.")
     xs, ys, ss, players, files, kinds, variants, shifts = [], [], [], [], [], [], [], []
     rng = np.random.default_rng(0)
+    pool = song_pool() if songs else None
+    if songs and not pool:
+        sys.exit("data/gtzan/genres 에 음원이 없어요 (--songs 를 빼고 돌려 주세요).")
     for i, wav in enumerate(wavs):
         stem = wav.name[: -len("_mic.wav")]
         jams = next((DATA / "annotation").rglob(f"{stem}.jams"), None)
@@ -170,7 +214,7 @@ def build(limit: int | None = None, augment: bool = False):
         if augment:
             plan += [(1, 0)] + [(v, int(rng.choice(SHIFTS))) for v in range(2, VARIANTS + 1)]
         for variant, semitones in plan:
-            made = frames_and_labels(wav, jams, semitones, rng if variant else None)
+            made = frames_and_labels(wav, jams, semitones, rng if variant else None, pool)
             if made is None:
                 continue
             x, y, s, _ = made
@@ -184,7 +228,7 @@ def build(limit: int | None = None, augment: bool = False):
             shifts.append(np.full(len(x), semitones, dtype=np.int8))
         if (i + 1) % 30 == 0 or i + 1 == len(wavs):
             print(f"{i + 1}/{len(wavs)} 파일", flush=True)
-    name = "features_aug" if augment else "features"
+    name = ("features_aug_songs" if songs else "features_aug") if augment else "features"
     out = DATA / (f"{name}.npz" if not limit else f"{name}_{limit}.npz")
     np.savez_compressed(
         out,
@@ -204,4 +248,8 @@ def build(limit: int | None = None, augment: bool = False):
 
 if __name__ == "__main__":
     numbers = [int(a) for a in sys.argv[1:] if a.isdigit()]
-    build(numbers[0] if numbers else None, augment="--augment" in sys.argv)
+    build(
+        numbers[0] if numbers else None,
+        augment="--augment" in sys.argv or "--songs" in sys.argv,
+        songs="--songs" in sys.argv,
+    )

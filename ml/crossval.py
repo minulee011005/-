@@ -301,6 +301,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=24)
     ap.add_argument("--context", type=int, default=1, help="학습할 때: 2면 바로 앞 조각도 같이 넣는 모델")
     ap.add_argument("--fixed", action="store_true", help="기준값을 고르지 않고 앱에 넣은 값으로 재요")
+    ap.add_argument("--seed", type=int, default=0, help="학습할 때: 무작위 씨앗 (결과가 얼마나 흔들리는지 볼 때)")
+    ap.add_argument("--hidden", type=int, default=256, help="학습할 때: 가운데 층의 크기")
     args = ap.parse_args()
 
     data = np.load(args.data)
@@ -315,7 +317,7 @@ def main():
             subprocess.run(
                 [sys.executable, str(ROOT / "train.py"), "--data", args.data, "--name", run.name,
                  "--val-player", str((t + 1) % 6), "--test-player", str(t), "--epochs", str(args.epochs),
-                 "--context", str(args.context)],
+                 "--context", str(args.context), "--seed", str(args.seed), "--hidden", str(args.hidden)],
                 check=True,
             )
         ckpt = torch.load(run / "best.pt", map_location="cpu")
