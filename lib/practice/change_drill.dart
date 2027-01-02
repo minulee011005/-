@@ -193,7 +193,7 @@ class ChangeCounter {
       held: heard.held,
       frames: heard.frames,
     );
-    return switch (j.verdict) {
+    final level = switch (j.verdict) {
       ChordVerdict.good => 2,
       ChordVerdict.close =>
         j.missing.isEmpty ||
@@ -203,6 +203,39 @@ class ChangeCounter {
             : 0,
       _ => 0,
     };
+    if (level > 0 && _outplayed(heard.heard, tones[chord].allowed)) return 0;
+    return level;
+  }
+
+  /// 코드 음 바로 옆 음(반음 위아래, 코드에 없는 음)이 이만큼은 들려야 "그 음 대신
+  /// 쳤다"고 봐요.
+  static const outplayedMin = 0.25;
+
+  /// 옆 음이 코드 음보다 이만큼 넘게 커야 해요.
+  static const outplayedBy = 0.1;
+
+  /// 코드 음 하나보다 그 바로 옆 음이 더 크게 들렸는지.
+  ///
+  /// 장조 자리에 단조를 치면 근음의 배음 때문에 장3도도 약하게 잡혀서, "빠진 음이
+  /// 없다"고 보고 세는 일이 있었어요. 녹음으로 재면 장조↔단조를 세 버리는 대목이
+  /// 10% → 4%(IDMT), 22% → 14%(GuitarSet)로 줄고, 맞게 친 것을 덜 세는 것은
+  /// 1%p쯤 늘어요 (tool/eval_drill.dart).
+  static bool _outplayed(Float64List heard, Set<int> allowed) {
+    final loud = Float64List(12);
+    for (var i = 0; i < heard.length; i++) {
+      final pc = (NoteModel.lowMidi + i) % 12;
+      if (heard[i] > loud[pc]) loud[pc] = heard[i];
+    }
+    for (final tone in allowed) {
+      for (final near in [(tone + 1) % 12, (tone + 11) % 12]) {
+        if (allowed.contains(near)) continue;
+        if (loud[near] >= outplayedMin &&
+            loud[near] >= loud[tone] + outplayedBy) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// 빠진 음([missing]) 대신 그 바로 옆 음(코드에 없는 음)이 또렷하게 들렸는지.

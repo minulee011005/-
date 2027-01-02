@@ -37,11 +37,15 @@ class Segment {
 }
 
 class Score {
+  /// 이 묶음이 들어 있는 자료 전체의 점수 (나눠서 잴 때만).
+  Score? total;
+
   var runs = 0, exact = 0, over = 0, under = 0;
   var expected = 0, counted = 0, clean = 0, unclear = 0, notStarted = 0;
 
   /// [second]: 둘째 코드로 바꾼 것만 봐요 (둘째 코드를 일부러 틀리게 적었을 때).
   void add(int want, ChangeCounter c, {bool second = false}) {
+    total?.add(want, c, second: second);
     final got = second ? c.counted[1] : c.changes;
     runs++;
     expected += want;
@@ -145,8 +149,16 @@ void main() {
     var shownDebug = 0;
     final temp = Directory.systemTemp.createTempSync('eval_drill');
     final scores = <String, Map<String, Score>>{};
-    Score score(String source, String kind) =>
-        (scores[source] ??= {})[kind] ??= Score();
+    Score score(String source, String kind) {
+      final made = (scores[source] ??= {})[kind] ??= Score();
+      // 나눠서 잴 때도 자료 전체의 줄을 같이 남겨요.
+      final whole = source.split(' {').first;
+      if (whole != source) {
+        made.total ??= (scores['$whole 전체'] ??= {})[kind] ??= Score();
+      }
+      return made;
+    }
+
     var done = 0;
     try {
       for (final line in File(list).readAsLinesSync()) {

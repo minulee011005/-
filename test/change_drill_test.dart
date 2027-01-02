@@ -382,6 +382,60 @@ void main() {
       }
     });
 
+    test('코드 음이 약하게 들렸어도 바로 옆 음이 그보다 크게 들렸으면 세지 않는다', () {
+      // A(라 도# 미)를 칠 자리에 Am(라 도 미)을 치면, 라의 배음 때문에 도#도 약하게
+      // 잡혀요. 그래서 "빠진 음이 없다"고 보고 세던 것을 막아요.
+      // 거꾸로 Am 자리에 A를 쳤을 때도 같아요 (옆 음이 위에 있는 경우).
+      // (칠 코드, 그 코드의 3음, 대신 들린 옆 음, 3음의 크기, 옆 음의 크기, 세는지)
+      for (final (chord, third, near, thirdLevel, nearLevel, counted) in [
+        ('A', 1, 60, 0.30, 0.65, 0), // 도가 도#보다 훨씬 커요: 단조를 친 거예요.
+        ('Am', 0, 61, 0.30, 0.65, 0), // 도#이 도보다 훨씬 커요: 장조를 친 거예요.
+        ('A', 1, 60, 0.95, 0.30, 1), // 도#이 또렷하고 도는 살짝: 맞게 친 거예요.
+        ('A', 1, 60, 0.30, 0.20, 1), // 도가 너무 작아요 (0.25보다 작음).
+        ('A', 1, 60, 0.05, 0.20, 1), // 도#이 빠졌을 뿐, 도를 쳤다고 볼 만큼은 아니에요.
+        ('A', 1, 60, 0.60, 0.65, 1), // 도가 조금 더 크지만 차이가 0.1이 안 돼요.
+      ]) {
+        final c = counterOf('G', chord);
+        var t = 0.0;
+        for (var i = 0; i < 8; i++) {
+          c.add(t += 0.09, heard('G'));
+        }
+        final played = heard(chord);
+        for (var i = 0; i < played.length; i++) {
+          if ((NoteModel.lowMidi + i) % 12 == third && played[i] > 0) {
+            played[i] = thirdLevel;
+          }
+        }
+        played[near - NoteModel.lowMidi] = nearLevel;
+        for (var i = 0; i < 8; i++) {
+          c.add(t += 0.09, played);
+        }
+        c.finish();
+        expect(
+          c.changes,
+          counted,
+          reason: '$chord: 3음 $thirdLevel, 옆 음 $nearLevel',
+        );
+      }
+    });
+
+    test('코드 음끼리 반음 차이일 때 (Cmaj7의 시와 도) 한쪽이 더 커도 센다', () {
+      final c = counterOf('G', 'Cmaj7');
+      var t = 0.0;
+      for (var i = 0; i < 8; i++) {
+        c.add(t += 0.09, heard('G'));
+      }
+      final played = heard('Cmaj7');
+      for (var i = 0; i < played.length; i++) {
+        if ((NoteModel.lowMidi + i) % 12 == 0 && played[i] > 0) played[i] = 0.6;
+      }
+      for (var i = 0; i < 8; i++) {
+        c.add(t += 0.09, played);
+      }
+      c.finish();
+      expect(c.changes, 1);
+    });
+
     test('첫 코드는 더 잘 맞는 쪽으로 알아듣고, 그 소리가 처음 들린 때부터 시간을 잰다', () {
       final c = counterOf('G', 'C');
       c.add(1.00, heard('C'));
