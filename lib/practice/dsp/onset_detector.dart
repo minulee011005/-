@@ -11,6 +11,10 @@ import 'dart:typed_data';
 /// 메트로놈 소리(2600Hz 이상)가 마이크로 들어와도 "쳤다"고 착각하지 않게,
 /// 먼저 [cutoffHz] 아래의 낮은 소리만 남기고 봐요. 기타 줄의 기본음은 모두
 /// 그 아래에 있어요.
+///
+/// 그래도 메트로놈이 기타보다 훨씬 크게 들어오면 (휴대폰은 스피커가 마이크 바로 옆에
+/// 있어요) 갑자기 울리는 소리라서 낮은 쪽에도 힘이 조금 새요. 그래서 커진 순간에 높은
+/// 소리가 낮은 소리보다 [highOnly]배 넘게 크면 친 것으로 보지 않아요.
 class OnsetDetector {
   OnsetDetector(this.sampleRate, {this.ratio = 2.2, this.floor = 3e-5})
     : hop = math.max(64, (sampleRate * 0.005).round()),
@@ -26,6 +30,12 @@ class OnsetDetector {
 
   /// 이보다 작은 소리(낮은 소리만 남긴 뒤의 세기 제곱 평균)는 무시해요.
   final double floor;
+
+  /// 높은 소리의 세기가 낮은 소리의 이 배수를 넘으면 기타를 친 것이 아니에요 (메트로놈,
+  /// 손뼉, "스" 소리). 기타 스트로크는 밝은 통기타도 30배를 안 넘고, 메트로놈만 들린
+  /// 순간은 1000배를 넘어요 (녹음으로 잰 것: tool/eval_onsets.dart, tool/eval_practice.dart 의
+  /// PRACTICE_CLICK=20).
+  static const highOnly = 100.0;
   final double _alpha;
 
   // 낮은 소리만 남기는 거름망 (같은 것을 네 번 겹쳐서 가파르게).
@@ -45,7 +55,10 @@ class OnsetDetector {
   static const _now = 3;
 
   double? _lastEnd;
-  double _acc = 0, _accDiff = 0;
+  double _acc = 0, _accDiff = 0, _accHigh = 0;
+
+  /// 방금 구간과 그 앞 구간의 높은 소리 세기.
+  double _highNow = 0, _highBefore = 0;
   int _accCount = 0;
   double _prevSample = 0;
   final _recent = Float64List(_history + _now);
@@ -56,11 +69,32 @@ class OnsetDetector {
     _lastEnd = null;
     _acc = 0;
     _accDiff = 0;
+    _accHigh = 0;
+    _highNow = _highBefore = 0;
     _accCount = 0;
     _prevSample = 0;
     _f1 = _f2 = _f3 = _f4 = 0;
     _recentCount = 0;
     _lastOnset = -1;
+  }
+
+  /// 지금부터 들어오는 소리가 그 전보다 [by]배 크게 들어와요 (들어오는 소리를 키우는 배수를
+  /// 바꿨을 때). 기억해 둔 것을 같은 배수로 맞춰서, 갑자기 커진 것을 "쳤다"로 보지 않아요.
+  void rescale(double by) {
+    final power = by * by;
+    _f1 *= by;
+    _f2 *= by;
+    _f3 *= by;
+    _f4 *= by;
+    _prevSample *= by;
+    _acc *= power;
+    _accDiff *= power;
+    _accHigh *= power;
+    _highNow *= power;
+    _highBefore *= power;
+    for (var i = 0; i < _recent.length; i++) {
+      _recent[i] *= power;
+    }
   }
 
   /// [window]: 가장 최근 소리, [endTime]: 그 창의 마지막 샘플 시각(초).
@@ -76,6 +110,7 @@ class OnsetDetector {
       fresh = window.length;
       _acc = 0;
       _accDiff = 0;
+      _accHigh = 0;
       _accCount = 0;
     }
 
@@ -91,11 +126,16 @@ class OnsetDetector {
       _prevSample = x;
       _acc += x * x;
       _accDiff += d * d;
+      final high = window[i] - _f2;
+      _accHigh += high * high;
       if (++_accCount < hop) continue;
       final energy = _acc / hop;
       final change = _accDiff / hop;
+      _highBefore = _highNow;
+      _highNow = _accHigh / hop;
       _acc = 0;
       _accDiff = 0;
+      _accHigh = 0;
       _accCount = 0;
 
       _recent[_recentCount++ % _recent.length] = change;
@@ -119,7 +159,8 @@ class OnsetDetector {
       final t = endTime - (window.length - 1 - i + hop) / sampleRate;
       if (energy > floor &&
           current > before * ratio &&
-          t - _lastOnset > refractory) {
+          t - _lastOnset > refractory &&
+          math.max(_highNow, _highBefore) <= highOnly * energy) {
         onsets.add(t);
         _lastOnset = t;
       }

@@ -2,19 +2,23 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../chord/capo_advisor.dart';
 import '../chord/chord_sheet_parser.dart';
 import '../chord/chord_transposer.dart';
 import '../data/admin_auth.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
 import '../practice/audio/practice_audio.dart';
+import '../practice/change_drill_sheet.dart';
 import '../practice/chord_judge.dart';
+import '../practice/daily_plan.dart';
 import '../practice/practice_bar.dart';
 import '../practice/practice_coach.dart';
 import '../practice/practice_coach_sheet.dart';
 import '../practice/practice_controller.dart';
 import '../practice/practice_prefs.dart';
 import '../practice/practice_timeline.dart';
+import '../practice/strum_pattern.dart';
 import '../widgets/chord_sheet_view.dart';
 import 'song_editor_screen.dart';
 
@@ -27,7 +31,11 @@ class SongDetailScreen extends StatefulWidget {
     required this.song,
     this.repository = const LocalSongRepository(),
     this.practiceAudio,
+    this.plan,
   });
+
+  /// 오늘의 연습에서 골라서 들어왔으면 그 연습. 화면이 열리면 연습 모드를 켜고 준비해 둬요.
+  final PlanItem? plan;
 
   final Song song;
   final SongRepository repository;
@@ -109,6 +117,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       beatsPerChord: prefs.beatsPerChord,
       sound: prefs.sound && audio.canPlaySound,
       judgeMode: prefs.useModel ? JudgeMode.model : JudgeMode.rules,
+      strum: StrumPattern.parse(prefs.strum),
     )..setFollowBySound(prefs.followBySound);
     if (prefs.latencyMs != null) controller.setLatency(prefs.latencyMs! / 1000);
     _savedLatency = controller.latencyCustom ? controller.latency : null;
@@ -127,6 +136,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       latencyMs: c.latencyCustom ? (c.latency * 1000).round() : null,
       followBySound: c.followBySound,
       useModel: c.judgeMode == JudgeMode.model,
+      strum: c.strumCode,
     ).save(_song.id);
   }
 
@@ -184,6 +194,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               identical(c.summary, summary) &&
               c.probe == null &&
               !c.calibrating &&
+              !c.drillOpen &&
               !c.selectingLoop) {
             _showCoach();
           }
@@ -208,6 +219,49 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   void initState() {
     super.initState();
     AdminAuth.canEdit.addListener(_onAdminChanged);
+    final plan = widget.plan;
+    if (plan != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _preparePlan(plan));
+    }
+  }
+
+  /// 오늘의 연습에서 고른 것을 준비해요: 연습 모드를 켜고, 막힌 곳을 구간으로 잡거나
+  /// 전환 훈련 창을 열어요. 시작은 사용자가 눌러요.
+  Future<void> _preparePlan(PlanItem plan) async {
+    if (!mounted || !AdminAuth.showPreview) return;
+    if (_practice == null) await _togglePractice();
+    // 화면을 한 번 그린 뒤에 해요: 카포와 튜닝(어느 음높이로 들을지)을 화면을 그릴 때
+    // 연습 진행에 넘겨주기 때문에, 그 전에 훈련 창을 열면 카포가 없는 것으로 들어요.
+    await WidgetsBinding.instance.endOfFrame;
+    final c = _practice;
+    if (c == null || !mounted || c.steps.isEmpty) return;
+    final at = plan.index;
+    switch (plan.kind) {
+      case PlanKind.drill:
+        if (at != null && at < c.steps.length) {
+          await showChangeDrillAt(context, c, at);
+        }
+      case PlanKind.spot:
+        // 결과 창이 권하는 것과 같은 조건으로 (그 자리만, 느리게).
+        final next = NextAction.choose(
+          c: c,
+          history: _history,
+          songId: _song.id,
+        );
+        if (next != null && next.loop != null) {
+          final bpm = c.bpm;
+          next.apply(c);
+          // 이미 느리게 해 둔 곡은 더 낮추지 않아요 (열 때마다 20%씩 내려가지 않게).
+          if (bpm < c.homeBpm) c.setBpm(bpm);
+        } else if (at != null && at < c.steps.length) {
+          c.setLoop(at > 0 ? at - 1 : 0, at);
+        }
+        _followedStep = -1;
+        _onPractice();
+      case PlanKind.song:
+        c.clearLoop();
+        c.nudge(-c.step);
+    }
   }
 
   // 로그인/로그아웃하면 관리자에게만 보이는 것을 다시 그려요.
@@ -334,6 +388,28 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     final shapeShift = song.capo + _transpose - _capo;
     final shapeKey = ChordTransposer.transposeKey(song.originalKey, shapeShift);
     final useFlats = ChordTransposer.usesFlats(shapeKey);
+    // 같은 소리를 바레 코드 없이 (또는 덜) 칠 수 있는 카포 자리가 있으면 알려 줘요.
+    // 아직 시험 중이라 관리자에게만 보여요.
+    final capoChords = AdminAuth.showPreview
+        ? [
+            for (final step in buildPracticeSteps(_lines))
+              if (!step.isRest) step.chord,
+          ]
+        : const <String>[];
+    final capoNow = capoChords.isEmpty
+        ? null
+        : CapoAdvisor.at(
+            _capo,
+            capoChords,
+            key: song.originalKey,
+            shift: song.capo + _transpose,
+          );
+    final easierCapo = CapoAdvisor.better(
+      capoChords,
+      key: song.originalKey,
+      shift: song.capo + _transpose,
+      current: _capo,
+    );
     final practice = _practice;
     // 지금 보이는 운지와 카포를 판정 기준으로 넘겨줘요.
     practice
@@ -426,6 +502,36 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              if (easierCapo != null) ...[
+                const SizedBox(height: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => _capo = easierCapo.capo),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.lightbulb_outline,
+                          size: 16,
+                          color: scheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '${CapoAdvisor.describe(capoNow!, easierCapo)}'
+                            ' · 눌러서 바꾸기',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               if (song.note != null) ...[
                 const SizedBox(height: 4),
                 Text(

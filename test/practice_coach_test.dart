@@ -450,6 +450,48 @@ void main() {
       expect(next.bpm, 100);
     });
 
+    test('"비슷"만 나온 바퀴는 잘 친 바퀴로 세지 않는다 (다른 코드를 치고 있을 수 있어서)', () {
+      const closeLap = [ChordVerdict.close, ChordVerdict.close];
+      List<StepResult> lap(List<ChordVerdict> v) => [
+        res(v[0]),
+        res(v[1], late: false),
+      ];
+      var (c, audio) = looping(80);
+      playLaps(c, audio, [lap(closeLap), lap(closeLap)]);
+      c.stop();
+      expect(choose(c, PracticeHistory())?.bpm, isNot(90));
+
+      // 둘 중 하나만 "비슷"이면 (꾸밈음, 덜 울린 줄) 잘 친 바퀴예요.
+      const oneClose = [ChordVerdict.good, ChordVerdict.close];
+      (c, audio) = looping(80);
+      playLaps(c, audio, [lap(oneClose), lap(oneClose)]);
+      c.stop();
+      expect(choose(c, PracticeHistory())!.bpm, 90);
+    });
+
+    test('지난번과 견줄 때도 "비슷"을 절반으로 친다', () {
+      SessionRecord record(int good, int close) => SessionRecord(
+        songId: 's',
+        from: 0,
+        to: 3,
+        bpm: 80,
+        chords: 4,
+        goodChords: good,
+        closeChords: close,
+        strums: 0,
+        onTime: 0,
+        meanOffsetMs: 0,
+      );
+      // "다름" 둘이 "비슷" 둘이 됐으면 나아진 거예요.
+      expect(AttemptCompare(record(2, 0), record(2, 2)).trend, 1);
+      expect(
+        AttemptCompare(record(2, 0), record(2, 2)).detail,
+        '코드 2/4 (비슷 0) → 2/4 (비슷 2)',
+      );
+      expect(AttemptCompare(record(2, 2), record(2, 0)).trend, -1);
+      expect(AttemptCompare(record(2, 2), record(2, 2)).trend, 0);
+    });
+
     test('원래 빠르기에서도 잘 되면 구간 반복을 끄고 처음부터', () {
       final (c, audio) = looping(100);
       playLaps(c, audio, [cleanLap, cleanLap]);

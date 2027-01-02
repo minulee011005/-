@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'audio/practice_audio_base.dart';
+import 'change_drill_sheet.dart';
 import 'chord_judge.dart';
 import 'latency_calibrator.dart';
 import 'practice_controller.dart';
 import 'string_check.dart';
 import 'string_probe_sheet.dart';
+import 'strum_row.dart';
 import 'timing_judge.dart';
 
 /// 연습 모드일 때 악보 아래 조작판 자리에 나오는 내용:
@@ -71,6 +73,13 @@ class PracticeBar extends StatelessWidget {
                 ),
               ],
             ),
+            if (c.strum != null) ...[
+              const SizedBox(height: 2),
+              StrumRow(
+                controller: c,
+                onTap: () => showPracticeSettings(context, c),
+              ),
+            ],
             if (c.selectingLoop || c.loop != null) ...[
               const SizedBox(height: 4),
               _LoopRow(controller: c),
@@ -555,14 +564,15 @@ String timingText(TimingJudgement t) {
     TimingVerdict.onTime => '정박 $amount',
     TimingVerdict.early => '빠름 $amount',
     TimingVerdict.late => '느림 $amount',
-    TimingVerdict.off => '어긋남 $amount',
+    // 8분음표 눈금 사이에서 친 것. 16분음표일 수도 있어서 틀렸다고 하지 않아요.
+    TimingVerdict.off => '박 사이 $amount',
   };
 }
 
 Color timingColor(BuildContext context, TimingVerdict v) => switch (v) {
   TimingVerdict.onTime => const Color(0xFF2E8B57),
   TimingVerdict.early || TimingVerdict.late => const Color(0xFFC98A00),
-  TimingVerdict.off => Theme.of(context).colorScheme.error,
+  TimingVerdict.off => Theme.of(context).colorScheme.onSurfaceVariant,
 };
 
 /// 연습을 끝까지 했을 때의 한 줄 요약.
@@ -749,6 +759,9 @@ Future<void> showPracticeSettings(
                   ),
                 ),
                 const SizedBox(height: 14),
+                const _Label('스트로크 패턴'),
+                StrumPicker(controller: c),
+                const SizedBox(height: 14),
                 const _Label('다음 코드로 넘어가는 때'),
                 Wrap(
                   spacing: 8,
@@ -810,6 +823,27 @@ Future<void> showPracticeSettings(
                 Text(
                   '코드를 잡고 굵은 줄부터 하나씩 튕기면, 어느 줄이 안 울리는지 '
                   '(덜 눌렀는지, 다른 프렛인지) 알려 줘요.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const _Label('코드 바꾸기 훈련'),
+                OutlinedButton.icon(
+                  onPressed: c.audio.canListen && c.steps.length > 1
+                      ? () {
+                          Navigator.of(context).pop();
+                          showDrillPicker(host, c);
+                        }
+                      : null,
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: const Text('이 곡의 전환 골라서 1분 훈련'),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '두 코드를 번갈아 치면 1분에 몇 번 바꾸는지 세어 줘요. '
+                  '줄이 다 울리게 잡고 바꾼 것만 세요.',
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

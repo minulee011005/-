@@ -50,18 +50,33 @@ class StringReading {
 class NoteAccumulator {
   final Float64List _smooth = Float64List(NoteModel.size);
   final Float64List heard = Float64List(NoteModel.size);
+
+  /// 음마다, 그 음이름이 (어느 옥타브에서든) 또렷하게 들린 조각의 수
+  /// ([StringCheck.foreignThreshold]를 넘은 조각). 잠깐 스친 음과 계속 울린 음을
+  /// 가를 때 써요. 음이름으로 세는 것은, 같은 틀린 음이 옥타브를 바꿔 가며 이어질 때
+  /// 따로따로 세어서 놓치지 않으려는 거예요.
+  final Int32List held = Int32List(NoteModel.size);
+  final _clear = List<bool>.filled(12, false);
   int frames = 0;
 
   void reset() {
     _smooth.fillRange(0, _smooth.length, 0);
     heard.fillRange(0, heard.length, 0);
+    held.fillRange(0, held.length, 0);
     frames = 0;
   }
 
   void add(Float64List probs) {
+    _clear.fillRange(0, 12, false);
     for (var i = 0; i < probs.length; i++) {
       _smooth[i] = frames == 0 ? probs[i] : 0.5 * _smooth[i] + 0.5 * probs[i];
       if (_smooth[i] > heard[i]) heard[i] = _smooth[i];
+      if (_smooth[i] >= StringCheck.foreignThreshold) {
+        _clear[(NoteModel.lowMidi + i) % 12] = true;
+      }
+    }
+    for (var i = 0; i < probs.length; i++) {
+      if (_clear[(NoteModel.lowMidi + i) % 12]) held[i]++;
     }
     frames++;
   }
@@ -83,8 +98,51 @@ class StringCheck {
   /// 배음이나 줄의 떨림 때문에 없는 음이 살짝 잡히는 일이 흔해요.
   static const foreignThreshold = 0.8;
 
+  /// 코드에 없는 음은 이만큼의 조각(한 조각이 약 0.09초)에서 또렷해야 "들렸다"고 봐요.
+  /// 꾸밈음이나 지나가는 음처럼 잠깐 스친 것으로 틀렸다고 하지 않으려는 거예요.
+  /// 앞 칸 코드의 음은 예외로, 한 조각만 또렷해도 세요 (코드를 늦게 바꾼 것일 수 있어서).
+  ///
+  /// 실제 녹음을 연습 화면에 흘려 넣어 고른 값이에요 (tool/eval_practice.dart):
+  /// 제대로 친 연주의 "맞음"이 2~6%p 오르고, 늦게 바꾼 것을 놓치는 비율은 1%p 안쪽으로 늘어요.
+  static const foreignFrames = 3;
+
   /// 줄이 이 개수 이상인 코드는 한 줄쯤 안 울려도 맞다고 봐요.
   static const lenientFrom = 4;
+
+  /// "소리로 따라가기"에서, 다음 코드에만 있는 음들이 평균 이만큼은 들려야
+  /// 다음 코드로 넘어갔다고 봐요.
+  static const movedThreshold = 0.35;
+
+  /// 소리 한 조각([probs])에서 지금 코드([current])를 떠나 다음 코드([next])를 치기
+  /// 시작했는지. 두 코드를 음으로 가를 수 없으면 (다음 코드에만 있는 음이 없으면) null.
+  ///
+  /// 두 코드에 다 있는 음은 보지 않아요. 다음 코드에만 있는 음들이 또렷하고, 지금
+  /// 코드에만 있는 음들보다 크게 들릴 때 넘어갔다고 봐요. 코드 전체가 "맞음"인지를
+  /// 기다리는 것보다 빠르고, 줄 하나가 덜 울리거나 꾸밈음이 섞여도 덜 놓쳐요
+  /// (실제 녹음으로 견준 값: tool/eval_practice.dart 의 PRACTICE_FOLLOW).
+  static bool? movedTo(Float64List probs, Set<int> current, Set<int> next) {
+    final loudest = Float64List(12);
+    for (var i = 0; i < probs.length; i++) {
+      final pc = (NoteModel.lowMidi + i) % 12;
+      if (probs[i] > loudest[pc]) loudest[pc] = probs[i];
+    }
+    var arriving = 0.0, leaving = 0.0;
+    var arrivingCount = 0, leavingCount = 0;
+    for (var pc = 0; pc < 12; pc++) {
+      final inNext = next.contains(pc), inCurrent = current.contains(pc);
+      if (inNext && !inCurrent) {
+        arriving += loudest[pc];
+        arrivingCount++;
+      } else if (inCurrent && !inNext) {
+        leaving += loudest[pc];
+        leavingCount++;
+      }
+    }
+    if (arrivingCount == 0) return null;
+    arriving /= arrivingCount;
+    if (arriving < movedThreshold) return false;
+    return leavingCount == 0 || leaving / leavingCount <= arriving;
+  }
 
   /// "틀렸다"고 하려면 또렷한 음이 적어도 이만큼은 들려야 해요.
   /// 그보다 적으면 기타 코드를 친 소리인지 알 수 없어서 (말소리, 두드리는 소리,
@@ -153,23 +211,34 @@ class StringCheck {
   /// ([expectedThreshold], [foreignThreshold]).
   ///
   /// [tones]: 코드 구성음 (운지를 모르는 코드는 이것만으로 판정해요).
+  ///
+  /// [held], [frames]: 음마다 그 음이름이 또렷하게 들린 조각 수와 들은 조각 수
+  /// ([NoteAccumulator.held], [NoteAccumulator.frames]). 주면 코드에 없는 음은
+  /// [foreignFrames]조각 이상 들렸을 때만 세요. 안 주면 한 번만 또렷해도 세요.
+  /// [carried]: 앞 칸 코드의 음이름들. 이 음들은 한 조각만 또렷해도 세요.
   static ChordJudgement judge(
     Float64List? heard,
     ChordToneSet tones,
-    List<int?>? expected,
-  ) {
+    List<int?>? expected, {
+    Int32List? held,
+    int frames = 0,
+    Set<int> carried = const {},
+  }) {
     if (heard == null) return const ChordJudgement(ChordVerdict.silent);
 
     // 코드에 없는 음이름이 또렷하게 들린 개수
     final foreign = <int>{};
     var any = false;
+    final need = frames > 0 && frames < foreignFrames ? frames : foreignFrames;
     for (var i = 0; i < heard.length; i++) {
       final pc = (NoteModel.lowMidi + i) % 12;
       if (tones.allowed.contains(pc)) {
         if (heard[i] >= expectedThreshold) any = true;
       } else if (heard[i] >= foreignThreshold) {
         any = true;
-        foreign.add(pc);
+        if (held == null || held[i] >= need || carried.contains(pc)) {
+          foreign.add(pc);
+        }
       }
     }
     if (!any) return const ChordJudgement(ChordVerdict.silent);
@@ -193,7 +262,7 @@ class StringCheck {
           : missing.length <= 1 && foreign.length <= 1
           ? ChordVerdict.close
           : ChordVerdict.wrong;
-      return ChordJudgement(verdict, missing: missing);
+      return ChordJudgement(verdict, missing: missing, foreign: foreign);
     }
 
     final readings = diagnose(heard, expected);
@@ -215,6 +284,7 @@ class StringCheck {
       verdict,
       inTone: total == 0 ? 0 : ok / total,
       missing: missing,
+      foreign: foreign,
       strings: readings,
     );
   }

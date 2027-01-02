@@ -13,6 +13,7 @@ class PracticePrefs {
     this.latencyMs,
     this.followBySound = false,
     this.useModel = true,
+    this.strum,
   });
 
   final double bpm;
@@ -32,6 +33,9 @@ class PracticePrefs {
   /// 코드 판정을 학습 모델로 할지 (아니면 규칙으로).
   final bool useModel;
 
+  /// 이 곡에 골라 둔 스트로크 패턴 ([StrumPattern.code]). 없으면 null.
+  final String? strum;
+
   /// [songBpm]: 곡에 적힌 빠르기. 이 기기에서 빠르기를 바꾼 적이 없을 때 써요.
   static Future<PracticePrefs> load(String songId, {int? songBpm}) async {
     final fallback = songBpm?.toDouble() ?? 90;
@@ -48,6 +52,7 @@ class PracticePrefs {
         latencyMs: p.getInt('practice.latencyMs'),
         followBySound: p.getBool('practice.followBySound') ?? false,
         useModel: p.getBool('practice.useModel') ?? true,
+        strum: p.getString('practice.strum.$songId'),
       );
     } catch (_) {
       return PracticePrefs(bpm: fallback, homeBpm: songBpm?.toDouble());
@@ -67,6 +72,11 @@ class PracticePrefs {
       await p.setBool('practice.followBySound', followBySound);
       await p.setBool('practice.useModel', useModel);
       if (latencyMs != null) await p.setInt('practice.latencyMs', latencyMs!);
+      if (strum != null) {
+        await p.setString('practice.strum.$songId', strum!);
+      } else {
+        await p.remove('practice.strum.$songId');
+      }
     } catch (_) {
       // 저장이 안 돼도 연습은 계속할 수 있어요.
     }

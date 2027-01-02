@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'change_drill.dart';
+import 'change_drill_sheet.dart';
 import 'practice_coach.dart';
 import 'practice_controller.dart';
 import 'string_probe_sheet.dart';
@@ -7,6 +9,19 @@ import 'string_probe_sheet.dart';
 /// 연습이 끝나면 나오는 결과 창: 이번 결과, 지난번과 견주기, 다음 연습 하나,
 /// 이 곡에서 자주 막히는 곳, 더 연습하면 좋은 코드.
 ///
+/// 기타 조율이 눈에 띄게 틀어져 있을 때 보여 줄 말. 괜찮으면 null.
+///
+/// [cents]: 표준 조율보다 얼마나 높은지 (센트. 100센트 = 반음).
+/// 판정은 이미 그만큼 맞춰서 하지만, 조율하는 편이 듣기에도 좋으니 알려 줘요.
+String? tuningHint(int cents) {
+  if (cents.abs() < tuningHintCents) return null;
+  return '기타 조율이 전체적으로 ${cents.abs()}센트쯤 ${cents > 0 ? '높아요' : '낮아요'}. '
+      '판정은 그만큼 맞춰서 했어요. 조율하면 소리가 더 잘 어울려요.';
+}
+
+/// 조율이 이만큼(센트) 넘게 틀어졌을 때부터 알려 줘요.
+const tuningHintCents = 15;
+
 /// [onMove]: 악보의 다른 자리로 옮기기 직전에 불러요 (화면이 그 자리를 따라가게).
 Future<void> showCoachSheet(
   BuildContext context, {
@@ -55,6 +70,20 @@ Future<void> showCoachSheet(
     c.setLoop(target.$1, target.$2);
   }
 
+  /// [index]번 칸으로 넘어가는 전환을 번갈아 치는 훈련으로 할 수 있는지.
+  bool canDrill(int index) =>
+      c.audio.canListen &&
+      index > 0 &&
+      !c.steps[index].isRest &&
+      !c.steps[index - 1].isRest &&
+      c.shownChord(index) != c.shownChord(index - 1) &&
+      ChangeDrill.problem(
+            c.shownChord(index - 1),
+            c.shownChord(index),
+            soundShift: c.soundShift,
+          ) ==
+          null;
+
   /// 이 곡에서 그 코드가 처음 나오는 칸. 없으면 null.
   int? firstStepOf(String chord) {
     for (var i = 0; i < c.steps.length; i++) {
@@ -90,6 +119,25 @@ Future<void> showCoachSheet(
                   if (!session.complete) '중간에 멈춤',
                 ].join(' · '),
                 style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
+            ],
+            if (tuningHint(c.tuning.cents) case final hint?) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.tune, size: 16, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      hint,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: 12),
@@ -226,6 +274,11 @@ Future<void> showCoachSheet(
                       '${w.places > 1 ? ' · ${w.places}곳' : ''}',
                   action: '악보에서 보기',
                   onTap: () => goTo(context, w.loopIn(c.steps.length)),
+                  more: canDrill(w.index) ? '1분 훈련' : null,
+                  onMore: () {
+                    Navigator.of(context).pop();
+                    showChangeDrillAt(host, c, w.index);
+                  },
                 ),
             ],
             if (weak.isNotEmpty) ...[
@@ -265,10 +318,16 @@ class _Row extends StatelessWidget {
     required this.text,
     required this.action,
     required this.onTap,
+    this.more,
+    this.onMore,
   });
   final String name, text;
   final String? action;
   final VoidCallback? onTap;
+
+  /// 둘째로 할 수 있는 일 (없으면 null).
+  final String? more;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -297,6 +356,27 @@ class _Row extends StatelessWidget {
                 style: const TextStyle(fontSize: 13.5),
               ),
             ),
+            if (more != null) ...[
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: onMore,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    '$more ›',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             if (action != null) ...[
               const SizedBox(width: 8),
               Text(

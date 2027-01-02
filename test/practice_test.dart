@@ -280,6 +280,40 @@ void main() {
       expect(Chroma.fromSamples(frame.samples, sampleRate), isNull);
     });
 
+    test('메트로놈이 기타보다 훨씬 크게 들어와도 (휴대폰 스피커) 그 소리를 친 것으로 보지 않는다', () {
+      // 조용한 데서, 그리고 코드가 울리고 있는 위에서.
+      for (final guitar in [0.0, 0.03, 0.3]) {
+        final signal = Float32List((sampleRate * 5).round());
+        if (guitar > 0) {
+          addStrum(signal, 'C', at: 0.1, gain: guitar, until: 4.9);
+        }
+        for (var b = 0; b < 8; b++) {
+          addClick(signal, at: 0.5 + b * 0.5, accent: b % 4 == 0, gain: 1.5);
+        }
+        expect(
+          findOnsets(signal).where((t) => t > 0.3),
+          isEmpty,
+          reason: '기타 크기 $guitar',
+        );
+      }
+    });
+
+    test('메트로놈이 크게 들어오는 순간에 같이 친 스트로크는 그대로 찾는다', () {
+      final signal = Float32List((sampleRate * 5).round());
+      final strums = <double>[];
+      for (var b = 0; b < 8; b++) {
+        final beat = 0.5 + b * 0.5;
+        addClick(signal, at: beat, accent: b % 4 == 0, gain: 1.5);
+        strums.add(beat);
+        addStrum(signal, 'Am', at: beat, gain: 0.15, until: beat + 0.45);
+      }
+      final found = findOnsets(signal);
+      expect(found, hasLength(strums.length));
+      for (var i = 0; i < strums.length; i++) {
+        expect(found[i], closeTo(strums[i], 0.012));
+      }
+    });
+
     test('메트로놈과 겹쳐 쳐도 기타를 친 순간만 찾는다', () {
       final signal = Float32List((sampleRate * 4).round());
       final strums = <double>[];
@@ -792,6 +826,7 @@ void main() {
       double bpm = 90,
       int chords = 10,
       int good = 10,
+      int close = 0,
       int strums = 40,
       int onTime = 40,
       int offset = 0,
@@ -800,10 +835,29 @@ void main() {
       bpm: bpm,
       chords: chords,
       goodChords: good,
+      closeChords: close,
       strums: strums,
       onTime: onTime,
       meanOffsetMs: offset,
     );
+
+    test('판정한 코드가 서넛뿐이어도, 그게 틀렸으면 박자만 보고 올리자고 하지 않는다', () {
+      // 코드 3개를 다 틀렸는데 박자는 다 맞았어요.
+      var advice = CoachAdvice.forSession(session(chords: 3, good: 0));
+      expect(advice.suggestedBpm, isNull);
+      // 셋 다 "비슷"(다른 코드를 치고 있을 수 있어요)이어도 올리지 않아요.
+      advice = CoachAdvice.forSession(session(chords: 3, good: 0, close: 3));
+      expect(advice.suggestedBpm, isNull);
+      // 셋 다 맞았으면 올려요. 판정한 코드가 없으면 (마이크로 코드를 못 들음) 박자만 봐요.
+      expect(
+        CoachAdvice.forSession(session(chords: 3, good: 3)).suggestedBpm,
+        95,
+      );
+      expect(
+        CoachAdvice.forSession(session(chords: 0, good: 0)).suggestedBpm,
+        95,
+      );
+    });
 
     test('잘 쳤으면 빠르기를 올리자고 한다', () {
       final advice = CoachAdvice.forSession(session(good: 9, onTime: 34));
@@ -815,6 +869,33 @@ void main() {
       final advice = CoachAdvice.forSession(session(good: 5));
       expect(advice.suggestedBpm, 80);
       expect(advice.message, contains('코드'));
+    });
+
+    test('"비슷"은 절반으로 친다: 꾸밈음이 좀 섞인 연주에 낮추라고 하지 않는다', () {
+      // 열 개 가운데 다섯은 맞음, 다섯은 비슷 (음 하나가 더 들리거나 덜 울림).
+      final advice = CoachAdvice.forSession(session(good: 5, close: 5));
+      expect(advice.suggestedBpm, isNull);
+      expect(advice.message, contains('한 번 더'));
+    });
+
+    test('거의 다 "비슷"이면 (장조 자리에 단조를 침) 낮추자고 한다', () {
+      final advice = CoachAdvice.forSession(session(good: 0, close: 10));
+      expect(advice.suggestedBpm, 80);
+      expect(advice.message, contains('코드'));
+    });
+
+    test('"비슷"이 섞여 있으면 올리자고는 하지 않는다', () {
+      final advice = CoachAdvice.forSession(session(good: 7, close: 3));
+      expect(advice.suggestedBpm, isNull);
+    });
+
+    test('"비슷"의 수도 저장했다가 다시 읽는다 (옛 기록에는 없어서 0)', () {
+      final saved = SessionRecord.fromJson(session(good: 5, close: 5).toJson());
+      expect(saved.closeChords, 5);
+      expect(saved.chordRate, 0.75);
+      final old = SessionRecord.fromJson(const {'chords': 10, 'good': 5});
+      expect(old.closeChords, 0);
+      expect(old.chordRate, 0.5);
     });
 
     test('박자가 많이 흔들려도 빠르기를 낮추자고 한다', () {

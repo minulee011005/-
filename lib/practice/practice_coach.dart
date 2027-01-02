@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chord_judge.dart';
 import 'practice_controller.dart';
+import 'practice_day.dart';
 import 'practice_timeline.dart';
 
 /// 코드 하나를 지금까지 연습한 기록.
@@ -174,13 +175,32 @@ class SessionRecord {
     this.steady = true,
     this.playable = 0,
     this.sig,
+    this.rule = currentRule,
+    this.closeChords = 0,
+    this.day = 0,
   });
+
+  /// 연습한 날 ([PracticeDay]). 옛 기록에는 없어서 0 (모름).
+  final int day;
+
+  /// 판정 방식이 바뀔 때마다 올려요. 방식이 다른 기록끼리는 견주지 않아요
+  /// (같은 연주가 "지난번보다 나아졌어요"로 보이면 안 되니까요).
+  /// 2: 눈금 사이에서 친 것을 박자 점수에서 빼고, 늘 밀리는 만큼을 맞춘 뒤에 봐요.
+  ///    코드에 없는 음이 잠깐 스친 것은 봐줘요.
+  static const currentRule = 2;
+
+  /// 이 기록을 남길 때의 판정 방식. 옛 기록에는 없어서 1로 읽어요.
+  final int rule;
 
   final String songId;
 
   /// 마칠 때의 빠르기. [steady]가 false면 도중에 바꾼 것이라 이 값으로만 친 게 아니에요.
   final double bpm;
   final int chords, goodChords, strums, onTime;
+
+  /// 판정한 코드 가운데 "비슷"(음 하나가 빠지거나 하나가 더 들림)이었던 수.
+  /// 옛 기록에는 없어서 0.
+  final int closeChords;
   final int meanOffsetMs;
 
   /// 친 범위 (악보의 몇 번째 코드부터 몇 번째까지, 0부터). 옛 기록에는 없어요.
@@ -219,8 +239,15 @@ class SessionRecord {
   /// 쳐야 했던 코드를 충분히 판정했는지. 쳐야 했던 수를 모르면 true.
   bool get observedEnough => PracticeSummary.enough(chords, playable);
 
-  /// 코드를 맞게 친 비율. 판정한 코드가 너무 적으면 null.
-  double? get chordRate => chords >= 4 ? goodChords / chords : null;
+  /// 코드를 맞게 친 정도 (0~1). 판정한 코드가 너무 적으면 null.
+  ///
+  /// "비슷"은 절반으로 쳐요. 잘 치는 사람의 녹음에서도 꾸밈음이나 덜 울린 줄 때문에
+  /// 다섯에 하나쯤은 "비슷"이 나와서, 틀린 것으로 세면 잘 친 연주의 넷에 하나에게
+  /// 빠르기를 낮추라고 하게 돼요. 반대로 장조 자리에 단조를 치는 것처럼 정말 틀린
+  /// 코드는 거의 전부 "비슷"으로 나오니, 맞은 것으로 다 쳐 줄 수도 없어요
+  /// (tool/eval_practice.dart 로 잰 것).
+  double? get chordRate =>
+      chords >= 4 ? (goodChords + closeChords / 2) / chords : null;
 
   /// 정박에 친 비율. 친 횟수가 너무 적으면 null.
   double? get timingRate => strums >= 8 ? onTime / strums : null;
@@ -238,6 +265,7 @@ class SessionRecord {
       other.steady &&
       // 그사이에 악보를 고쳐서 그 자리의 코드가 달라졌으면 같은 연습이 아니에요.
       (sig == null || other.sig == null || sig == other.sig) &&
+      rule == other.rule &&
       bpm.round() == other.bpm.round();
 
   Map<String, Object?> toJson() => {
@@ -245,6 +273,7 @@ class SessionRecord {
     'bpm': bpm,
     'chords': chords,
     'good': goodChords,
+    if (closeChords > 0) 'close': closeChords,
     'strums': strums,
     'onTime': onTime,
     'offset': meanOffsetMs,
@@ -256,6 +285,8 @@ class SessionRecord {
     if (!steady) 'mixed': true,
     if (playable > 0) 'of': playable,
     'sig': ?sig,
+    'rule': rule,
+    if (day > 0) 'day': day,
   };
 
   factory SessionRecord.fromJson(Map<String, Object?> j) => SessionRecord(
@@ -263,6 +294,7 @@ class SessionRecord {
     bpm: (j['bpm'] as num?)?.toDouble() ?? 90,
     chords: (j['chords'] as num?)?.toInt() ?? 0,
     goodChords: (j['good'] as num?)?.toInt() ?? 0,
+    closeChords: (j['close'] as num?)?.toInt() ?? 0,
     strums: (j['strums'] as num?)?.toInt() ?? 0,
     onTime: (j['onTime'] as num?)?.toInt() ?? 0,
     meanOffsetMs: (j['offset'] as num?)?.toInt() ?? 0,
@@ -274,6 +306,8 @@ class SessionRecord {
     steady: !(j['mixed'] as bool? ?? false),
     playable: (j['of'] as num?)?.toInt() ?? 0,
     sig: (j['sig'] as num?)?.toInt(),
+    rule: (j['rule'] as num?)?.toInt() ?? 1,
+    day: (j['day'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -286,7 +320,10 @@ class AttemptCompare {
   int get trend {
     var delta = 0.0;
     if (before.chords > 0 && now.chords > 0) {
-      delta += now.goodChords / now.chords - before.goodChords / before.chords;
+      // "비슷"은 절반으로 쳐요 ([SessionRecord.chordRate]와 같게).
+      double rate(SessionRecord r) =>
+          (r.goodChords + r.closeChords / 2) / r.chords;
+      delta += rate(now) - rate(before);
     }
     if (before.strums > 0 && now.strums > 0) {
       delta += now.onTime / now.strums - before.onTime / before.strums;
@@ -308,8 +345,13 @@ class AttemptCompare {
     String pct(int a, int b) => '${(a / b * 100).round()}%';
     return [
       if (before.chords > 0 && now.chords > 0)
-        '코드 ${before.goodChords}/${before.chords} → '
-            '${now.goodChords}/${now.chords}',
+        // "비슷"도 절반으로 쳐서 견주니까, 있으면 같이 보여 줘요.
+        before.closeChords > 0 || now.closeChords > 0
+            ? '코드 ${before.goodChords}/${before.chords} (비슷 '
+                  '${before.closeChords}) → ${now.goodChords}/${now.chords} '
+                  '(비슷 ${now.closeChords})'
+            : '코드 ${before.goodChords}/${before.chords} → '
+                  '${now.goodChords}/${now.chords}',
       if (before.strums > 0 && now.strums > 0)
         '정박 ${pct(before.onTime, before.strums)} → '
             '${pct(now.onTime, now.strums)}',
@@ -325,9 +367,11 @@ class PracticeHistory {
     Map<String, ChordStat>? chords,
     List<SessionRecord>? sessions,
     Map<String, Map<int, SpotStat>>? spots,
+    Map<int, int>? days,
   }) : chords = chords ?? {},
        sessions = sessions ?? [],
-       spots = spots ?? {};
+       spots = spots ?? {},
+       days = days ?? {};
 
   /// 코드 이름 → 기록.
   final Map<String, ChordStat> chords;
@@ -339,6 +383,13 @@ class PracticeHistory {
   /// 최근에 연습한 곡 [maxSongs]개만 남겨요.
   final Map<String, Map<int, SpotStat>> spots;
 
+  /// 연습한 날([PracticeDay]) → 그날 끝까지 친 바퀴 수 (치다 만 것만 있으면 0).
+  /// [sessions]는 곡마다 [maxSessionsPerSong]개만 남아서, 구간 반복을 많이 한 날이면
+  /// 며칠 전의 기록이 밀려나요. 며칠째 이어서 했는지는 여기서 세요.
+  /// 최근 [maxDays]일만 남겨요.
+  final Map<int, int> days;
+
+  static const maxDays = 120;
   static const maxSessions = 400;
   static const maxSessionsPerSong = 40;
   static const maxSongs = 30;
@@ -356,7 +407,7 @@ class PracticeHistory {
         to: keys.last,
         bpm: c.bpm,
         results: c.results,
-        summary: PracticeSummary.of(
+        summary: c.summarize(
           c.results.values,
           playable: [
             for (var i = keys.first; i <= keys.last; i++)
@@ -404,6 +455,7 @@ class PracticeHistory {
       bpm: pass.bpm,
       chords: summary.judgedChords,
       goodChords: summary.goodChords,
+      closeChords: summary.closeChords,
       strums: summary.strums,
       onTime: summary.onTimeStrums,
       meanOffsetMs: summary.meanOffsetMs ?? 0,
@@ -415,8 +467,15 @@ class PracticeHistory {
       steady: pass.steady,
       playable: summary.playable,
       sig: SessionRecord.signature(c.steps, pass.from, pass.to),
+      day: PracticeDay.today(),
     );
     sessions.add(record);
+    if (record.day > 0) {
+      days[record.day] = (days[record.day] ?? 0) + (record.complete ? 1 : 0);
+      while (days.length > maxDays) {
+        days.remove(days.keys.reduce((a, b) => a < b ? a : b));
+      }
+    }
     // 한 곡을 구간 반복으로 오래 쳐도 (한 바퀴가 기록 하나) 다른 곡의 기록을 밀어내지 않게,
     // 곡마다 따로 세어서 오래된 것부터 지워요.
     var mine = sessions.where((s) => s.songId == songId).length;
@@ -534,6 +593,10 @@ class PracticeHistory {
                 ),
             },
         },
+        days: {
+          for (final e in ((j['days'] as Map?) ?? const {}).entries)
+            int.parse(e.key as String): (e.value as num).toInt(),
+        },
       );
     } catch (_) {
       return PracticeHistory();
@@ -555,6 +618,8 @@ class PracticeHistory {
                   '${e.key}': e.value.toJson(),
               },
           },
+          if (days.isNotEmpty)
+            'days': {for (final e in days.entries) '${e.key}': e.value},
         }),
       );
     } catch (_) {
@@ -577,8 +642,15 @@ class CoachAdvice {
   static const raiseTimingRate = 0.8;
 
   /// 빠르기를 내려야 하는 기준.
+  ///
+  /// 정박 비율은 박자 눈금 가까이에서 친 것만 세요 ([TimingScore]). 아무 때나 쳐도
+  /// 0.6쯤 나오고, 메트로놈에 맞춰 친 전문 연주자의 녹음은 가운데값이 0.92예요
+  /// (tool/eval_onsets.dart). 0.65 아래면 박자가 흔들린다고 봐요.
   static const lowerChordRate = 0.6;
-  static const lowerTimingRate = 0.5;
+  static const lowerTimingRate = 0.65;
+
+  /// 평균이 이만큼(ms) 넘게 한쪽으로 밀려 있으면 기기 지연일 수 있다고 알려 줘요.
+  static const latencyHintMs = 60;
 
   static CoachAdvice forSession(SessionRecord s) {
     final chord = s.chordRate, timing = s.timingRate;
@@ -587,9 +659,12 @@ class CoachAdvice {
     }
     final lean = s.meanOffsetMs.abs() < 20
         ? ''
-        : s.meanOffsetMs < 0
-        ? ' 평균 ${-s.meanOffsetMs}ms 빨리 치는 편이에요.'
-        : ' 평균 ${s.meanOffsetMs}ms 늦게 치는 편이에요.';
+        : (s.meanOffsetMs < 0
+                  ? ' 평균 ${-s.meanOffsetMs}ms 빨리 치는 편이에요.'
+                  : ' 평균 ${s.meanOffsetMs}ms 늦게 치는 편이에요.') +
+              (s.meanOffsetMs.abs() >= latencyHintMs
+                  ? ' 늘 그렇다면 기기 지연일 수 있어요. 설정의 박자 보정을 다시 맞춰 보세요.'
+                  : '');
 
     final tooHard =
         (chord != null && chord < lowerChordRate) ||
@@ -607,8 +682,13 @@ class CoachAdvice {
         suggestedBpm: bpm == s.bpm ? null : bpm,
       );
     }
+    // 판정한 코드가 서넛뿐이면 코드 점수는 안 내지만 ([SessionRecord.chordRate]),
+    // 그 몇 개가 틀렸는데 박자만 보고 올리라고 하지는 않아요.
+    final fewChordsOk =
+        s.chords == 0 ||
+        (s.goodChords + s.closeChords / 2) / s.chords >= raiseChordRate;
     final ready =
-        (chord == null || chord >= raiseChordRate) &&
+        (chord == null ? fewChordsOk : chord >= raiseChordRate) &&
         (timing == null || timing >= raiseTimingRate);
     if (ready && !s.observedEnough) {
       // 일부만 들렸는데 "잘 쳤다"고 하지 않아요. 실제로 확인한 만큼만 말해요.
@@ -668,12 +748,17 @@ class NextAction {
 
   /// 이 조건으로 맞추고 바로 연습을 시작해요.
   void run(PracticeController c) {
+    apply(c);
+    c.start();
+  }
+
+  /// 이 조건으로 맞추기만 해요 (시작은 사용자가 눌러요).
+  void apply(PracticeController c) {
     if (c.running) c.stop();
     if (clearLoop) c.clearLoop();
     if (loop != null) c.setLoop(loop!.$1, loop!.$2);
     if (bpm != null) c.setBpm(bpm!);
     if (startAt != null) c.nudge(startAt! - c.step);
-    c.start();
   }
 
   static double _round5(double bpm) => (bpm / 5).round() * 5.0;
@@ -714,11 +799,14 @@ class NextAction {
     ];
     // 구간을 잡기만 하고 아직 한 바퀴도 안 쳤으면 아래의 다른 추천으로 넘어가요.
     if (laps.isNotEmpty) {
-      // 잘 친 바퀴: 쳐야 하는 코드를 충분히 판정했고, 판정한 것이 다 맞고, 늦게 바꾼 곳이 없어요.
+      // 잘 친 바퀴: 쳐야 하는 코드를 충분히 판정했고, "다름"이 없고, "비슷"이 절반을
+      // 넘지 않고, 늦게 바꾼 곳이 없어요. ("비슷"만 나오는 바퀴는 장조 자리에 단조를
+      // 치는 것처럼 다른 코드를 치고 있는 것일 수 있어요.)
       bool clean(PracticeSummary s) =>
           s.judgedChords > 0 &&
           s.observedEnough &&
           s.goodChords + s.closeChords == s.judgedChords &&
+          s.closeChords * 2 <= s.judgedChords &&
           s.lateStarts == 0;
       // 많이 놓친 바퀴: 쳐야 하는 코드의 절반 넘게 틀렸거나, 바꾼 곳의 절반 넘게 늦었어요.
       // 판정하지 못한 칸은 틀린 것으로 세지 않아요.

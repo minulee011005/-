@@ -116,7 +116,11 @@ List<Strum> judgeRecording(
   double rate,
   String shownChord, {
   int capo = 0,
+  Tuning? tuning,
 }) {
+  // 기타 조율이 틀어진 정도. 앱은 연습 화면을 여는 동안 계속 어림해 두니까,
+  // 여기서는 녹음을 먼저 한 번 훑어서 어림한 다음에 판정해요.
+  tuning ??= Tuning();
   final tones = ChordTones.expected(shownChord, soundShift: capo);
   if (tones == null) return const [];
   final expected = StringCheck.expectedNotes(shownChord, soundShift: capo);
@@ -145,6 +149,10 @@ List<Strum> judgeRecording(
     if (starts.isEmpty || h - starts.last >= strumGap) starts.add(h);
   }
 
+  for (var t = n / rate; t <= length; t += every) {
+    NoteSpectrum.analyze(windowAt(t), rate, tuning: tuning);
+  }
+
   // 2. 친 것마다: 조금 기다렸다가 다음 타격 전까지 들은 소리로 판정
   final out = <Strum>[];
   for (var k = 0; k < starts.length; k++) {
@@ -156,7 +164,7 @@ List<Strum> judgeRecording(
     final chroma = Float64List(12);
     var chromaFrames = 0;
     for (var t = from; t <= to; t += every) {
-      final heard = NoteSpectrum.analyze(windowAt(t), rate);
+      final heard = NoteSpectrum.analyze(windowAt(t), rate, tuning: tuning);
       if (heard == null) continue;
       notes.add(listener.hear(heard.notes, t));
       final c = heard.chroma;
@@ -175,6 +183,8 @@ List<Strum> judgeRecording(
                 notes.frames == 0 ? null : notes.heard,
                 tones,
                 expected,
+                held: notes.held,
+                frames: notes.frames,
               ),
         chromaFrames > 0 && chromaFrames < minFrames
             ? unsure
@@ -351,8 +361,8 @@ void main(List<String> args) {
           .toList()
         ..sort((a, b) => a.path.compareTo(b.path));
   try {
-    print('| 파일 | 친 횟수 | 모델 | 규칙 | 줄 진단 (모델) |');
-    print('| --- | --- | --- | --- | --- |');
+    print('| 파일 | 친 횟수 | 조율 | 모델 | 규칙 | 줄 진단 (모델) |');
+    print('| --- | --- | --- | --- | --- | --- |');
     for (final file in files) {
       final name = file.uri.pathSegments.last;
       final label = Label.parse(name);
@@ -361,12 +371,15 @@ void main(List<String> args) {
         skipped.add('$name (${label == null ? '이름을 못 읽음' : '소리를 못 읽음'})');
         continue;
       }
+      final tuning = Tuning();
       final strums = judgeRecording(
         audio.$1,
         audio.$2,
         label.shown,
         capo: label.capo,
+        tuning: tuning,
       );
+      final cents = tuning.cents;
       final folder = file.parent.path == root.path
           ? ''
           : file.parent.path.substring(root.path.length + 1);
@@ -385,6 +398,7 @@ void main(List<String> args) {
       };
       print(
         '| ${folder.isEmpty ? '' : '$folder/'}$name | ${strums.length} '
+        '| ${cents == 0 ? '0' : '${cents > 0 ? '+' : ''}$cents센트'} '
         '| ${names(strums.map((s) => s.model.verdict))} '
         '| ${names(strums.map((s) => s.rules.verdict))} '
         '| ${strings.join(', ')} |',

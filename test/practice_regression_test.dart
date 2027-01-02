@@ -452,13 +452,20 @@ void main() {
       l.lap(clean);
       final steady = history.addPass('s', l.c, l.c.newPasses.last)!;
       expect(history.previousOf(mixed), isNull);
-      expect(history.previousOf(steady), same(old));
+      // 옛 기록은 판정 방식이 달라서 (박자 점수를 내는 법이 바뀌었어요) 견주지 않아요.
+      expect(old.rule, 1);
+      expect(steady.rule, SessionRecord.currentRule);
+      expect(history.previousOf(steady), isNull);
+      l.lap(clean);
+      final third = history.addPass('s', l.c, l.c.newPasses.last)!;
+      expect(history.previousOf(third), same(steady));
 
       await history.save();
       final again = await PracticeHistory.load();
-      expect(again.sessions.map((s) => s.steady), [true, false, true]);
-      expect(again.sessions.map((s) => s.playable), [0, 4, 4]);
-      expect(again.previousOf(again.sessions.last), same(again.sessions.first));
+      expect(again.sessions.map((s) => s.steady), [true, false, true, true]);
+      expect(again.sessions.map((s) => s.playable), [0, 4, 4, 4]);
+      expect(again.sessions.map((s) => s.rule), [1, 2, 2, 2]);
+      expect(again.previousOf(again.sessions.last), same(again.sessions[2]));
     });
 
     test('예비박에서만 바꾼 것은 섞인 바퀴가 아니다', () {

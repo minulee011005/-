@@ -27,6 +27,7 @@ class ChordJudgement {
     this.verdict, {
     this.inTone = 0,
     this.missing = const {},
+    this.foreign = const {},
     this.strings = const [],
   });
 
@@ -37,6 +38,9 @@ class ChordJudgement {
 
   /// 들려야 하는데 안 들린 음 (음이름 번호).
   final Set<int> missing;
+
+  /// 코드에 없는데 또렷이 들린 음 (음이름 번호). 학습 모델로 판정했을 때만 채워져요.
+  final Set<int> foreign;
 
   /// 줄마다의 진단 (학습 모델로 판정했을 때만 채워져요).
   final List<StringReading> strings;

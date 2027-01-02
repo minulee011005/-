@@ -423,6 +423,23 @@ void main() {
       expect(probe.problems, isEmpty);
     });
 
+    test('소리로: 100분의 1 크기로 들어와도 확인한다 (맨 처음 튕긴 소리는 놓쳐서 한 번 더)', () async {
+      final signal = Float32List((sampleRate * 11).round());
+      // 마이크가 소리를 작게 받는 기기. 처음에는 얼마나 키워야 할지 몰라서, 첫 줄을 처음
+      // 튕긴 소리는 못 들어요. 한 번 더 튕기면 그때부터는 다 들어요.
+      addPluck(signal, 48, at: 1.0);
+      for (final (i, midi) in [48, 52, 55, 60, 64].indexed) {
+        addPluck(signal, midi, at: 2.5 + i * 1.5);
+      }
+      final random = math.Random(5);
+      for (var i = 0; i < signal.length; i++) {
+        signal[i] = signal[i] * 0.01 + 0.00003 * (random.nextDouble() * 2 - 1);
+      }
+      final probe = await probeWith(signal);
+      expect(probe.done, isTrue);
+      expect(probe.problems, isEmpty);
+    });
+
     test('소리로: 막힌 줄과 한 프렛 높게 누른 줄을 짚어 준다 (학습 모델, 합성음)', () async {
       final signal = Float32List((sampleRate * 11).round());
       addPluck(signal, 48, at: 1.0);

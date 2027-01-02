@@ -5,6 +5,7 @@ import '../data/cloud/cloud_store.dart';
 import '../data/song_events.dart';
 import '../data/song_repository.dart';
 import '../models/song.dart';
+import '../practice/daily_plan_sheet.dart';
 import '../theme/brand.dart';
 import '../utils/hangul_search.dart';
 import 'song_detail_screen.dart';
@@ -27,6 +28,33 @@ class _SongListScreenState extends State<SongListScreen> {
   bool get _fetchFailed {
     final Object repo = widget.repository;
     return AdminAuth.showPreview && repo is FetchStatus && repo.lastFetchFailed;
+  }
+
+  /// 연습 기록을 보고 오늘 할 연습을 알려 주는 창.
+  Future<void> _showToday() async {
+    final List<Song> songs;
+    try {
+      songs = await _songsFuture;
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    await showTodaySheet(
+      context,
+      songs: songs,
+      onOpen: (song, item) async {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SongDetailScreen(
+              song: song,
+              repository: widget.repository,
+              plan: item,
+            ),
+          ),
+        );
+        if (mounted) _reload();
+      },
+    );
   }
 
   void _reload() {
@@ -132,6 +160,13 @@ class _SongListScreenState extends State<SongListScreen> {
           ],
         ),
         actions: [
+          // 아직 시험 중이라 관리자에게만 보여요 (연습 모드와 같이).
+          if (AdminAuth.showPreview)
+            IconButton(
+              tooltip: '오늘의 연습',
+              icon: Icon(Icons.event_available, color: scheme.primary),
+              onPressed: _showToday,
+            ),
           if (AdminAuth.online)
             ValueListenableBuilder<bool>(
               valueListenable: AdminAuth.canEdit,
