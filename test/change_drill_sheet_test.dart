@@ -105,6 +105,23 @@ void main() {
       expect(report(changes: 0, clean: 0).details, isEmpty);
     });
 
+    test('세지 않은 것이 있으면 "전부 울렸다"고 하지 않는다', () {
+      final details = report(
+        changes: 14,
+        clean: 14,
+        unclear: 15,
+        missed: [0, 15],
+      ).details;
+      expect(details.first, '센 14번은 줄이 다 울렸어요.');
+      expect(details.any((d) => d.contains('전부')), isFalse);
+      expect(details.last, contains('제대로 안 울린 채 넘어간 것이 15번'));
+      // 센 것 가운데도 덜 울린 것이 있으면 원래 말 그대로.
+      expect(
+        report(changes: 14, clean: 9, unclear: 3, missed: [3, 0]).details.first,
+        '그중 9번은 줄이 다 울렸어요.',
+      );
+    });
+
     test('자주 안 울린 코드가 있으면 빠르기보다 그것을 먼저 말한다', () {
       final r = report(
         changes: 34,

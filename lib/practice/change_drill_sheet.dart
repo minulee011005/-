@@ -42,7 +42,9 @@ class DrillReport {
   List<String> get details => [
     if (result.changes > 0 && result.clean < result.changes)
       '그중 ${result.clean}번은 줄이 다 울렸어요.',
-    if (result.changes > 0 && result.clean == result.changes) '전부 줄이 다 울렸어요.',
+    // 세지 않은 것이 같이 있으면 "전부"라는 말이 바로 아래 줄과 어긋나요.
+    if (result.changes > 0 && result.clean == result.changes)
+      result.unclear > 0 ? '센 ${result.changes}번은 줄이 다 울렸어요.' : '전부 줄이 다 울렸어요.',
     if (result.unclear > 0)
       '제대로 안 울린 채 넘어간 것이 ${result.unclear}번 있어요 (${[if (missed[0] > 0) '$first ${missed[0]}번', if (missed[1] > 0) '$second ${missed[1]}번'].join(', ')}). 이건 세지 않았어요.',
   ];
